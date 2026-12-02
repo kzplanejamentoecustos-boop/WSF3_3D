@@ -2265,19 +2265,38 @@ function aplicarVisCrono() {
 }
 $('#cronoSoExec').addEventListener('change', aplicarCores);
 
-function desenharLegenda() {
+// legenda dinâmica: só entram as cores que aparecem nas peças visíveis (camadas ligadas, filtro "só executado", data)
+let legT = 0;
+function desenharLegenda() { if (!legT) legT = setTimeout(() => { legT = 0; montarLegenda(); }, 0); }
+function coresVisiveis(pred) {
+  const c = new Set();
+  for (const o of objetos.values()) {
+    if (pred && !pred(o)) continue;
+    for (const m of o.meshes || []) { if (!visivel(m)) continue; for (const mt of [].concat(m.material)) if (mt && mt.color && mt.visible !== false) c.add(mt.color.getHex()); }
+  }
+  return c;
+}
+function montarLegenda() {
   const L = $('#legenda');
   const it = (c, t) => `<div><i style="background:#${c.toString(16).padStart(6, '0')}"></i>${t}</div>`;
-  if (modoCor === 'crono') L.innerHTML = '<div><b>Estacas: última etapa concluída</b></div>' + ORDEM_EST.map(e => it(ETAPAS[e][1], ETAPAS[e][0])).join('')
-    + it(COR_CRONO.fazendo, 'Em execução na data') + it(COR_CRONO.nada, 'Não iniciado')
-    + '<div style="margin-top:4px"><b>Superestrutura</b></div>' + it(COR_CRONO.feito, 'Concluída') + it(COR_CRONO.parcial, 'Em andamento') + it(COR_CRONO.semDado, 'Sem atividade no cronograma')
-    + '<div style="margin-top:4px"><b>Registro de campo</b> <span style="opacity:.7">(a partir da data informada)</span></div>' + it(COR_CRONO.feito, 'Concluído') + it(COR_CRONO.parcial, 'Em andamento') + it(COR_STATUS.par, 'Paralisado')
-    + '<div style="margin-top:4px"><b>Pátio (aprox.)</b></div>' + it(COR_ATR.hid, 'Aterro (trecho em mar)') + it(COR_ATR.corte, 'Terraplanagem (trecho em terra)') + it(COR_ATR.conf, 'Conformação') + it(COR_ATR.cais, 'Faixa do cais') + it(COR_ATR.pav, 'Pavimento');
-  else if (modoCor === 'proj') L.innerHTML = '<div><b>Projetos (pior status entre os desenhos do elemento)</b></div>' + [...ORDEM_PROJ].reverse().concat('semdoc').map(c => it(CAT_PROJ[c][0], CAT_PROJ[c][1])).join('') + it(0xe2e8f0, 'Operação (fora do controle de projetos)');
-  else if (modoCor === 'status') L.innerHTML = Object.keys(COR_STATUS).map(s => it(COR_STATUS[s], NOME_STATUS[s])).join('');
-  else if (modoCor === 'quadra') L.innerHTML = '<div><b>Cor por quadra</b></div>' + it(0xd2bf98, 'Pátio em aterro') + it(0xb9bec4, 'Laje estaqueada');
-  else L.innerHTML = it(0xb5452f, "Contêiner dry 20'") + it(0xa8bfd6, "Contêiner reefer 40' (branco/prata/azul-claro)") + it(0xf2b705, 'RTG') + it(0x3b82f6, 'Estante plug-in reefer') + it(0xe8e2d6, 'Edificações') + it(0xb9bec4, 'Laje estaqueada') + it(0xd2bf98, 'Piso intertravado (aterro)')
-    + (modoFund ? it(COR_F.e1219, 'Estaca Ø1219') + it(COR_F.e1016, 'Estaca Ø1016') + it(COR_F.raiz, 'Estaca raiz') + it(COR_F.cap, 'Capitel') + it(COR_F.viga, 'Viga U/J') + it(COR_F.bloco, 'Blocos B1–B6') + it(COR_F.viga1, 'Viga do eixo −1') : '');
+  const sec = (titulo, itens, pred) => { const c = coresVisiveis(pred), v = itens.filter(([cor]) => c.has(cor)); return v.length ? (titulo ? `<div style="margin-top:4px"><b>${titulo}</b></div>` : '') + v.map(([cor, t]) => it(cor, t)).join('') : ''; };
+  let h = '';
+  if (modoCor === 'crono') {
+    const comCampo = o => !!campo(o.id, cronoD) && !(o.tipo === 'estaca' && cronoModo === 'real' && apont.get(o.id)?.etapas3d);
+    const ater = o => o.tipo === 'aterro' || o.tipo === 'celula';
+    h = sec('Estacas: última etapa concluída', ORDEM_EST.map(e => [ETAPAS[e][1], ETAPAS[e][0]]).concat([[COR_CRONO.fazendo, 'Em execução na data'], [COR_CRONO.nada, 'Não iniciado']]), o => o.tipo === 'estaca' && !comCampo(o))
+      + sec('Superestrutura e demais', [[COR_CRONO.feito, 'Concluída'], [COR_CRONO.parcial, 'Em andamento'], [COR_CRONO.semDado, 'Sem atividade no cronograma']], o => o.tipo !== 'estaca' && !ater(o) && !comCampo(o))
+      + sec('Registro de campo <span style="opacity:.7;font-weight:400">(a partir da data informada)</span>', [[COR_CRONO.feito, 'Concluído'], [COR_CRONO.parcial, 'Em andamento'], [COR_STATUS.par, 'Paralisado']], comCampo)
+      + sec('Pátio (aprox.)', [[COR_ATR.hid, 'Aterro (trecho em mar)'], [COR_ATR.corte, 'Terraplanagem (trecho em terra)'], [COR_ATR.conf, 'Conformação'], [COR_ATR.cais, 'Faixa do cais'], [COR_ATR.pav, 'Pavimento']], ater);
+  }
+  else if (modoCor === 'proj') h = sec('Projetos (pior status entre os desenhos do elemento)', [...ORDEM_PROJ].reverse().concat('semdoc').map(c => [CAT_PROJ[c][0], CAT_PROJ[c][1]]).concat([[0xe2e8f0, 'Operação (fora do controle de projetos)']]))
+    + (visivel(inst) && !coresVisiveis().has(0xe2e8f0) ? it(0xe2e8f0, 'Operação (fora do controle de projetos)') : '');
+  else if (modoCor === 'status') h = sec('', Object.keys(COR_STATUS).map(s => [COR_STATUS[s], NOME_STATUS[s]]));
+  else {
+    h = (visivel(inst) ? it(0xb5452f, "Contêiner dry 20'") + it(0xa8bfd6, "Contêiner reefer 40' (branco/prata/azul-claro)") : '')
+      + sec('', [[0xf2b705, 'RTG'], [0x3b82f6, 'Estante plug-in reefer'], [0xe8e2d6, 'Edificações'], [0xb9bec4, 'Laje estaqueada'], [0xd2bf98, 'Piso intertravado (aterro)']].concat(modoFund ? [[COR_F.e1219, 'Estaca Ø1219'], [COR_F.e1016, 'Estaca Ø1016'], [COR_F.raiz, 'Estaca raiz'], [COR_F.cap, 'Capitel'], [COR_F.viga, 'Viga U/J'], [COR_F.bloco, 'Blocos B1–B6'], [COR_F.viga1, 'Viga do eixo −1']] : []));
+  }
+  L.innerHTML = h;
 }
 
 // ---------- painel esquerdo ----------
@@ -2355,6 +2374,7 @@ function aplicarCamadas() {
     }
     else { g.visible = i.checked; g.traverse(o => { if (o.isCSS2DObject) o.visible = i.checked; }); }
   });
+  desenharLegenda();
 }
 let modoFund = false;
 const setChk = (nome, v) => { const i = document.querySelector(`#camadas input[data-c="${nome}"]`); if (i) i.checked = v; };
