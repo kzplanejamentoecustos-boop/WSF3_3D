@@ -556,13 +556,18 @@ function salvarControle() { try { curvaS = null; } catch (e) { } try { localStor
 // avanço de campo vindo do controle dos apontadores (somente leitura): id do 3D -> { ini, fim, frac, etapas, origem }
 let apont = new Map();
 const stApont = (a, D) => a.fim && D >= a.fim ? 'ok' : a.ini && D >= a.ini ? 'and' : null;
-const statusDe = id => apont.has(id) ? (stApont(apont.get(id), new Date()) || 'nao') : (controle[id] && controle[id].status) || 'nao';
+let apontBase = false;   // base dos apontadores já lida (ao vivo, foto diária ou cache)
+// peça que os apontadores controlam um a um (estacas, blocos, pré-moldados, concreto moldado): com a base lida, o registro manual
+// deste navegador não vale (evita "concluído" vindo de base manual antiga/fictícia, ex.: base «teste»)
+const manualBloqueado = id => apontBase && !apont.has(id) && ['estaca', 'bloco', 'pm', 'cml'].includes(objetos.get(id)?.tipo);
+const statusDe = id => apont.has(id) ? (stApont(apont.get(id), new Date()) || 'nao') : manualBloqueado(id) ? 'nao' : (controle[id] && controle[id].status) || 'nao';
 // registro de campo no cronograma: o status salvo vale a partir da "data da última verificação" (sem data: a partir de quando foi salvo)
 const dataCampo = c => c.data ? new Date(c.data + 'T00:00') : c.atualizado ? new Date(c.atualizado) : null;
 let semCampo = false;   // vídeo comparativo: a metade "previsto" mostra só o P6, sem registros de campo
 function campo(id, D) {
   if (semCampo) return null;
   if (apont.has(id)) return stApont(apont.get(id), D);
+  if (manualBloqueado(id)) return null;
   const c = controle[id]; if (!c || !c.status || c.status === 'nao') return null;
   const d = dataCampo(c); if (d && d > fimDeHoje()) return null;   // registro com data futura não é realizado
   return d && D >= d ? c.status : null;
@@ -2448,8 +2453,8 @@ function selecionar(id, voar = false) {
     </div>
     ${htmlProjElem(id)}
     ${(porElem.size ? porElem : (mapearCrono(), porElem)) && infoCrono(id)}
-    ${apont.has(id) ? htmlApont(id) : ''}
-    <div class="sec" ${apont.has(id) ? 'hidden' : ''}>
+    ${apont.has(id) ? htmlApont(id) : manualBloqueado(id) ? `<div class="sec"><h3>Avanço de campo</h3><p class="nota" style="margin:0">Sem registro no Controle de Execução em Campo (apontadores): não iniciado.${controle[id] && controle[id].status && controle[id].status !== 'nao' ? ` <br>O registro manual deste navegador (${esc(NOME_STATUS[controle[id].status] || controle[id].status)}${controle[id].obs ? ' — ' + esc(String(controle[id].obs).slice(0, 60)) : ''}) é ignorado: esta peça é controlada pelos apontadores.` : ''}</p></div>` : ''}
+    <div class="sec" ${apont.has(id) || manualBloqueado(id) ? 'hidden' : ''}>
       <h3>Controle da obra</h3>
       <label class="f">Status</label>
       <select id="cStatus">${Object.keys(NOME_STATUS).map(s => `<option value="${s}" ${s === st ? 'selected' : ''}>${NOME_STATUS[s]}</option>`).join('')}</select>
@@ -2867,7 +2872,7 @@ function aplicarApontadores(base, origem) {
     }
     }
   }
-  apont = novo; try { curvaS = null; } catch (e) { }   // a curva S do realizado passa a usar o campo novo
+  apont = novo; apontBase = true; try { curvaS = null; } catch (e) { }   // a curva S do realizado passa a usar o campo novo
   Object.assign(apontInfo, { n: (d.registros || []).length, semPar, salvoEm: origem.salvoEm, lido: origem.lido, cache: origem.cache, foto: origem.foto });
   mostrarApontInfo(); aplicarCores(); if (selecionado) selecionar(selecionado);
 }
