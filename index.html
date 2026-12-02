@@ -564,8 +564,10 @@ function campo(id, D) {
   if (semCampo) return null;
   if (apont.has(id)) return stApont(apont.get(id), D);
   const c = controle[id]; if (!c || !c.status || c.status === 'nao') return null;
-  const d = dataCampo(c); return d && D >= d ? c.status : null;
+  const d = dataCampo(c); if (d && d > fimDeHoje()) return null;   // registro com data futura não é realizado
+  return d && D >= d ? c.status : null;
 }
+function fimDeHoje() { const h = new Date(); h.setHours(23, 59, 59, 999); return h; }
 
 // ---------- renderer / cena ----------
 const cenaEl = $('#cena');
@@ -1809,6 +1811,28 @@ function corCrono(o) {
   if (s.feitos.size || s.fazendo.size) return COR_CRONO.parcial;
   return COR_CRONO.nada;
 }
+const ORD_ET_AP = ['cravacao', 'perfuracao', 'escavacao', 'pino', 'camisa', 'armadura', 'concretagem', 'arrasamento', 'pit'];
+// texto do estado na visualização atual (mesma regra da cor): usado no rótulo do mouse
+function rotuloCrono(o) {
+  if (o.tipo === 'aterro' || o.tipo === 'celula' || o.tipo === 'quadra') return '';
+  let fc = campo(o.id, cronoD);
+  if (fc === 'and' && o.tipo === 'estaca' && cronoModo === 'real' && apont.get(o.id)?.etapas3d) fc = null;
+  if (fc) return (fc === 'ok' ? 'Concluído' : fc === 'par' ? 'Paralisado' : 'Em andamento') + ' (campo)';
+  const ap = cronoModo === 'real' && !semCampo ? apont.get(o.id) : null;
+  if (ap && ap.etapas3d) {   // estaca dos apontadores: nomes das etapas do campo
+    const D = cronoD, faz = ap.etapas.filter(e => e.ini && e.ini <= D && !(e.fim && e.fim <= D)), feitas = ap.etapas.filter(e => e.fim && e.fim <= D).sort((x, y) => x.fim - y.fim || ORD_ET_AP.indexOf(x.k) - ORD_ET_AP.indexOf(y.k));
+    if (faz.length) return 'Em execução: ' + faz.map(e => e.nome).join(', ') + ' (campo)';
+    return feitas.length ? 'Última etapa: ' + feitas[feitas.length - 1].nome + ' (campo)' : 'Não iniciado';
+  }
+  const s = estadoCrono(o.id, cronoD, cronoModo); if (!s) return 'Sem atividade no cronograma';
+  if (o.tipo === 'estaca') {
+    if (s.fazendo.size) return 'Em execução: ' + [...s.fazendo].map(e => ETAPAS[e]?.[0] || e).join(', ');
+    const ult = [...ORDEM_EST].reverse().find(e => s.feitos.has(e)); return ult ? 'Última etapa: ' + ETAPAS[ult][0] : 'Não iniciado';
+  }
+  if (s.total && s.feitos.size >= s.total) return 'Concluído';
+  if (s.feitos.size || s.fazendo.size) return 'Em andamento';
+  return 'Não iniciado';
+}
 let cronoD = dataP6(CRONO.dataDados) || new Date(), cronoModo = 'plan', cronoPlay = null;
 function configurarCrono() {
   if (!porElem.size) mapearCrono();
@@ -1827,7 +1851,7 @@ function atualizarDataCrono(d, recolorir = true) {
   if (recolorir) aplicarCores();
 }
 // fim da animação: o do P6; no realizado, se houver registro de campo depois dele (atraso), vai até o último registro
-function ultimoCampo() { let u = 0; for (const c of Object.values(controle)) if (c && c.status && c.status !== 'nao') { const d = dataCampo(c); if (d && +d > u) u = +d; } for (const a of apont.values()) u = Math.max(u, +(a.ult || 0)); return u; }
+function ultimoCampo() { let u = 0; for (const c of Object.values(controle)) if (c && c.status && c.status !== 'nao') { const d = dataCampo(c); if (d && +d > u && d <= fimDeHoje()) u = +d; } for (const a of apont.values()) u = Math.max(u, +(a.ult || 0)); return u; }
 const fimAnimacao = () => new Date(Math.max(+cronoMax, cronoModo === 'real' ? ultimoCampo() : 0));
 const fimObra = () => cronoModo === 'real' ? fimAnimacao() : cronoMax;
 function kpisCrono() {
@@ -2517,7 +2541,12 @@ renderer.domElement.addEventListener('pointermove', e => {
   const id = pick(e); const o = id && objetos.get(id);
   if (!o) { tip.style.display = 'none'; renderer.domElement.style.cursor = ''; return; }
   const r = cenaEl.getBoundingClientRect();
-  tip.innerHTML = esc(o.nome) + (o.tipo === 'quadra' ? ` · ${fmt(Q[o.qi].teus)} TEUs` : '') + (statusDe(id) !== 'nao' ? ` · ${NOME_STATUS[statusDe(id)]}` : '');
+  tip.innerHTML = esc(o.nome) + (o.tipo === 'quadra' ? ` · ${fmt(Q[o.qi].teus)} TEUs` : '') + (() => {   // estado conforme a visualização ligada (cronograma: na data e no modo escolhidos; projetos: status dos desenhos)
+    const t = modoCor === 'crono' ? (rotuloCrono(o) ? `${rotuloCrono(o)} · ${NOME_MODO[cronoModo]} em ${fmtD(cronoD)}` : '')
+      : modoCor === 'proj' ? (FAMILIA_PROJ(o) || docsDe(o).length ? CAT_PROJ[catElem(o)][1] : '')
+      : statusDe(id) !== 'nao' ? NOME_STATUS[statusDe(id)] : '';
+    return t ? ` · ${esc(t)}` : '';
+  })();
   tip.style.left = (e.clientX - r.left + 14) + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px'; tip.style.display = 'block';
   renderer.domElement.style.cursor = 'pointer';
 });
@@ -2755,7 +2784,7 @@ const tipoApont = t => /estaca met/i.test(t) ? 'estaca-metalica' : /estaca raiz/
   : /capitel/i.test(t) ? 'capitel' : /viga transversal/i.test(t) ? 'viga-transversal' : /viga longitudinal/i.test(t) ? 'viga-u' : /pr[ée]-?laje|laje pr/i.test(t) ? 'laje'
   : /concreto moldado/i.test(t) ? 'cip' : /pavimento/i.test(t) ? 'pavimento' : /central/i.test(t) ? 'base-central' : /canteiro/i.test(t) ? 'canteiro' : 'outro';
 const NOME_ETAPA_APONT = { cravacao: 'Cravação da camisa', escavacao: 'Pinagem (escavação do pino)', armadura: 'Armadura', concretagem: 'Concretagem', arrasamento: 'Arrasamento', pit: 'Ensaio de integridade (PIT)',
-  perfuracao: 'Perfuração', camisa: 'Camisa Ø410', magro: 'Concreto magro', armacao1: 'Armadura', concretagem1: 'Concretagem 1ª fase', resistencia1: 'Resistência 1ª fase', concretagem2: 'Concretagem 2ª fase',
+  perfuracao: 'Perfuração', pino: 'Pino', camisa: 'Camisa Ø410', magro: 'Concreto magro', armacao1: 'Armadura', concretagem1: 'Concretagem 1ª fase', resistencia1: 'Resistência 1ª fase', concretagem2: 'Concretagem 2ª fase',
   montagem: 'Montagem', armacao: 'Armadura', bgtc: 'BGTC', areia: 'Berço de areia', paver: 'Paver', locacao: 'Locação', forma: 'Forma', plato: 'Platô', instalacoes: 'Instalações' };
 const normTxt = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 // Pré-lajes do 01A: código do apontador ("PM-201 #07") -> peça do 3D. Os dois vêm do DWG-00017 rev. A; casadas por posição
