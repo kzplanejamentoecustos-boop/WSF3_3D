@@ -80,9 +80,8 @@ aside{overflow:auto}
 .seg button{flex:1;border:0;background:transparent;padding:7px 6px;color:var(--tx2);border-radius:8px;font-weight:600;transition:background .15s,color .15s}
 .seg button:hover{color:var(--tx)}
 .seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(15,31,51,.15)}
-#modoCor{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;background:transparent;padding:0}
-#modoCor button{grid-column:span 2}#modoCor button[data-m=crono],#modoCor button[data-m=proj]{grid-column:span 3}
-#modoCor button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px 8px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:10.5px;color:var(--tx2);min-width:0}
+#modoCor{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:transparent;padding:0}
+#modoCor button{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;padding:10px 12px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:12px;color:var(--tx2);min-width:0}
 #modoCor button svg.ic{width:20px;height:20px;color:#7b8ca3}
 #modoCor button:hover{border-color:#b9cde3;color:var(--tx)}
 #modoCor button.on{background:linear-gradient(160deg,var(--navy),#1d5fa8);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(15,42,74,.28)}
@@ -118,6 +117,21 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
 .linha-opc span{color:var(--tx2);font-size:12px;white-space:nowrap}
 .linha-opc select{width:auto;flex:1;padding:5px 7px}
 .grp{margin-bottom:4px}
+.cgrp+.cgrp{margin-top:12px}
+.cgrp-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin:0 0 4px 2px}
+.chave{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:9px;cursor:pointer}
+.chave:hover{background:#f3f6fa}
+.chave>i{width:12px;height:12px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.chave span{flex:1;min-width:0;line-height:1.3}
+.chave b{display:block;font-weight:600;font-size:12.5px}
+.chave small{display:block;color:var(--tx3);font-size:11px}
+.chave input{appearance:none;-webkit-appearance:none;width:34px;height:19px;border-radius:999px;background:#cfd8e3;border:0;padding:0;margin:0;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.chave input::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.chave input:checked{background:linear-gradient(135deg,var(--acc),#1f6fc4)}
+.chave input:checked::after{left:17px}
+.chave input:indeterminate{background:#9cc3ea}
+.chave input:indeterminate::after{left:9.5px}
+.chave input:focus{box-shadow:0 0 0 3px rgba(47,134,222,.2)}
 .grp-t{font-weight:700;color:var(--navy);border-top:1px solid var(--line2);padding-top:9px !important;margin-top:5px}
 .grp:first-child .grp-t{border-top:0;margin-top:0;padding-top:3px !important}
 .grp-i{padding-left:20px}
@@ -304,7 +318,6 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
       <h3>Colorir por</h3>
       <div class="seg" id="modoCor">
         <button data-m="tipo" class="on" title="Cores por tipo de elemento"><svg class="ic"><use href="#i-tipo"/></svg>Tipo</button>
-        <button data-m="quadra" title="Cores por quadra de contêineres"><svg class="ic"><use href="#i-quadra"/></svg>Quadra</button>
         <button data-m="status" title="Status registrado no controle (manual ou apontadores)"><svg class="ic"><use href="#i-status"/></svg>Status</button>
         <button data-m="crono" title="Simulação 4D pelo cronograma P6"><svg class="ic"><use href="#i-crono"/></svg>Cronograma</button>
         <button data-m="proj" title="Pinta cada elemento pelo status dos seus desenhos na lista de documentos (CONTROLE DE PROJETOS EXE)"><svg class="ic"><use href="#i-proj"/></svg>Projetos</button>
@@ -363,7 +376,8 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
     <div class="gtit"><h2>Camadas</h2><span>o que aparece no 3D</span></div>
     <div class="sec">
       <h3>Elementos</h3>
-      <div id="camadas"></div>
+      <div id="camadasResumo"></div>
+      <details id="camadasFino" style="margin-top:10px"><summary>Ajuste fino (camadas individuais)</summary><div id="camadas" style="margin-top:8px"></div></details>
     </div>
     <div class="sec">
       <h3>Visualização</h3>
@@ -2180,7 +2194,30 @@ function sincronizarGrupos() {   // caixa do grupo: marcada / desmarcada / parci
     g.checked = n === itens.length; g.indeterminate = n > 0 && n < itens.length;
     if (k === 'oper') $('#btnOperacao').classList.toggle('on', n > 0);
   }
+  sincronizarChaves();
 }
+// chaves agrupadas (pedido de 02/12/2026: menos botões) — cada chave liga/desliga um conjunto das camadas individuais acima
+const CHAVES_CAMADAS = [
+  ['Obra', [['Fundação', 'estacas, estacas raiz e blocos', ['Estacas', 'Estacas raiz', 'Blocos (apoio/encontro)']],
+    ['Superestrutura', 'capitéis, vigas, pré-lajes e concreto moldado', ['Capitéis', 'Vigas transversais', 'Vigas U/J', 'Pré-lajes', 'Concreto moldado 1ª fase', 'Concreto moldado 2ª fase']],
+    ['Laje estaqueada', 'placa acabada', ['Laje estaqueada']],
+    ['Pátio e aterro', 'pátio, aterro executado e enrocamento', ['Pátio em aterro', 'Aterro executado (cronograma)', 'Enrocamento']],
+    ['Edificações', 'subestação, apoio, oficina…', ['Edificações']],
+    ['Canteiro de obras', 'provisório', ['Canteiro de obras']],
+    ['Referências', 'eixos, pontos A–M e malha do aterro', ['Eixos estruturais', 'Pontos A–M', 'Malha do aterro']]]],
+  ['Terminal pronto', [['Operação', 'contêineres, RTGs, reefers, postes e faixas', ['Contêineres', 'RTGs', 'Estantes reefer', 'Torres de iluminação', 'Faixas entre quadras']]]],
+  ['Contexto', [['Satélite e entorno 3D', 'imagem, prédios e relevo', ['Imagem de satélite', 'Entorno 3D (prédios e relevo)']],
+    ['Terminal existente e fundo do mar', '', ['Terminal existente', 'Fundo do mar']],
+    ['Rótulos', 'quadras, prédios e pontos', ['Rótulos']]]],
+];
+const CHAVES = CHAVES_CAMADAS.flatMap(([, fs]) => fs);
+$('#camadasResumo').innerHTML = CHAVES_CAMADAS.map(([tit, fs]) => `<div class="cgrp"><div class="cgrp-t">${tit}</div>${fs.map(f => { const k = CHAVES.indexOf(f), c = (LISTA_CAMADAS.find(l => l[0] === f[2][0]) || [0, 0x999999])[1];
+  return `<label class="chave"><i style="background:#${c.toString(16).padStart(6, '0')}"></i><span><b>${f[0]}</b>${f[1] ? `<small>${f[1]}</small>` : ''}</span><input type="checkbox" data-k="${k}"></label>`; }).join('')}</div>`).join('');
+const caixasDa = f => f[2].map(n => document.querySelector(`#camadas input[data-c="${n}"]`)).filter(Boolean);
+function sincronizarChaves() {
+  document.querySelectorAll('#camadasResumo input[data-k]').forEach(i => { const cs = caixasDa(CHAVES[+i.dataset.k]), n = cs.filter(c => c.checked).length; i.checked = n === cs.length && n > 0; i.indeterminate = n > 0 && n < cs.length; });
+}
+$('#camadasResumo').addEventListener('change', ev => { const i = ev.target.closest('input[data-k]'); if (!i) return; caixasDa(CHAVES[+i.dataset.k]).forEach(c => c.checked = i.checked); aplicarCamadas(); if (modoCor === 'crono') aplicarVisCrono(); });
 document.querySelectorAll('#camadas input[data-g]').forEach(g => g.addEventListener('change', () => { g.closest('.grp').querySelectorAll('input[data-c]').forEach(i => i.checked = g.checked); }));
 function aplicarCamadas() {
   sincronizarGrupos();
