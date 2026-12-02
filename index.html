@@ -378,7 +378,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
     <div class="sec">
       <h3>Elementos</h3>
       <div id="camadasResumo"></div>
-      <details id="camadasFino" style="margin-top:10px"><summary>Mais camadas (eixos, pontos, malha e ajuste fino)</summary><div id="camadas" style="margin-top:8px"></div></details>
+      <details id="camadasFino" style="margin-top:10px"><summary>Mais camadas (terminal existente, eixos, pontos, malha…)</summary><div id="camadas" style="margin-top:8px"></div></details>
     </div>
     <div class="sec">
       <h3>Visualização</h3>
@@ -1563,7 +1563,7 @@ function construirAterro() {
       ] });
     aterroIds.push(id);
   }
-  for (const zid of aterroIds) for (const m of objetos.get(zid)?.meshes || []) if (m.userData.cel) m.userData.id = 'AT ' + m.userData.cel;   // clicar no aterro seleciona o quadrado
+  for (const zid of aterroIds) for (const m of objetos.get(zid)?.meshes || []) if (m.userData.cel) { m.userData.zona = zid; m.userData.id = 'AT ' + m.userData.cel; }   // clicar no aterro seleciona o quadrado (só com a malha ligada; senão, a frente de aterro)
   if (linhas.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(linhas, 3));
     const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x1e3a5f, transparent: true, opacity: .45 })); camada('Malha do aterro').add(ls); malhaExtra.push(ls);
@@ -2174,7 +2174,7 @@ $('#listaQuadras').addEventListener('click', ev => { const b = ev.target.closest
 const LISTA_CAMADAS = [
   ['Contêineres', 0xb5452f, true], ['RTGs', 0xf2b705, true], ['Estantes reefer', 0x3b82f6, true], ['Edificações', 0xe8e2d6, true],
   ['Torres de iluminação', 0x9aa4ae, true], ['Laje estaqueada', 0xb9bec4, true], ['Pátio em aterro', 0xd2bf98, true],
-  ['Faixas entre quadras', 0x5b6168, true], ['Enrocamento', 0x7a5230, true], ['Terminal existente', 0x5f6b78, true],
+  ['Faixas entre quadras', 0x5b6168, true], ['Enrocamento', 0x7a5230, true], ['Terminal existente', 0x5f6b78, false],
   ['Estacas', COR_F.e1219, true], ['Estacas raiz', COR_F.raiz, true], ['Capitéis', COR_F.cap, true], ['Vigas transversais', 0x5f7f99, true], ['Vigas U/J', COR_F.viga, true], ['Pré-lajes', 0xc2b8a3, true], ['Concreto moldado 1ª fase', 0x7f9172, true], ['Concreto moldado 2ª fase', 0xd4c9a8, true],
   ['Blocos (apoio/encontro)', COR_F.enc, true], ['Eixos estruturais', 0xdc2626, false], ['Fundo do mar', 0xa9a58f, true], ['Aterro executado (cronograma)', 0xc7b083, true], ['Malha do aterro', 0x2f80c4, false], ['Canteiro de obras', 0xf4f6f8, false], ['Imagem de satélite', 0x4d7c0f, true], ['Entorno 3D (prédios e relevo)', 0x9aa3ad, true],
   ['Pontos A–M', 0xb91c1c, false], ['Rótulos', 0x1e3a5f, true],
@@ -2207,7 +2207,7 @@ const CHAVES_CAMADAS = [   // 02/12/2026: só as 6 chaves pedidas pelo usuário;
     ['Canteiro', 'canteiro de obras e central de concreto', ['Canteiro de obras']],
     ['Prédios auxiliares', 'subestação, base de apoio, oficina, casa de bombas…', ['Edificações']],
     ['Operação', 'contêineres, RTGs, reefers, postes e faixas', ['Contêineres', 'RTGs', 'Estantes reefer', 'Torres de iluminação', 'Faixas entre quadras']],
-    ['Contexto', 'satélite, entorno 3D, terminal existente, fundo do mar e rótulos', ['Imagem de satélite', 'Entorno 3D (prédios e relevo)', 'Terminal existente', 'Fundo do mar', 'Rótulos']]]],
+    ['Contexto', 'satélite, entorno 3D, fundo do mar e rótulos (desligado: mostra os eixos)', ['Imagem de satélite', 'Entorno 3D (prédios e relevo)', 'Fundo do mar', 'Rótulos']]]],
 ];
 const CHAVES = CHAVES_CAMADAS.flatMap(([, fs]) => fs);
 $('#camadasResumo').innerHTML = CHAVES_CAMADAS.map(([tit, fs]) => `<div class="cgrp"><div class="cgrp-t">${tit}</div>${fs.map(f => { const k = CHAVES.indexOf(f), c = (LISTA_CAMADAS.find(l => l[0] === f[2][0]) || [0, 0x999999])[1];
@@ -2216,7 +2216,7 @@ const caixasDa = f => f[2].map(n => document.querySelector(`#camadas input[data-
 function sincronizarChaves() {
   document.querySelectorAll('#camadasResumo input[data-k]').forEach(i => { const cs = caixasDa(CHAVES[+i.dataset.k]), n = cs.filter(c => c.checked).length; i.checked = n === cs.length && n > 0; i.indeterminate = n > 0 && n < cs.length; });
 }
-$('#camadasResumo').addEventListener('change', ev => { const i = ev.target.closest('input[data-k]'); if (!i) return; caixasDa(CHAVES[+i.dataset.k]).forEach(c => c.checked = i.checked); aplicarCamadas(); if (modoCor === 'crono') aplicarVisCrono(); });
+$('#camadasResumo').addEventListener('change', ev => { const i = ev.target.closest('input[data-k]'); if (!i) return; caixasDa(CHAVES[+i.dataset.k]).forEach(c => c.checked = i.checked); if (CHAVES[+i.dataset.k][0] === 'Contexto') setChk('Eixos estruturais', !i.checked); aplicarCamadas(); if (modoCor === 'crono') aplicarVisCrono(); });
 document.querySelectorAll('#camadas input[data-g]').forEach(g => g.addEventListener('change', () => { g.closest('.grp').querySelectorAll('input[data-c]').forEach(i => i.checked = g.checked); }));
 function aplicarCamadas() {
   sincronizarGrupos();
@@ -2251,7 +2251,7 @@ document.querySelectorAll('#modoCor button').forEach(b => b.addEventListener('cl
   $('#painelCrono').hidden = modoCor !== 'crono';
   $('#painelProj').hidden = modoCor !== 'proj'; if (modoCor === 'proj') painelProj();
   if (modoCor === 'crono') configurarCrono();
-  setChk('Canteiro de obras', modoCor === 'crono'); setChk('Malha do aterro', modoCor === 'crono'); aplicarCamadas();   // canteiro é provisório e ocupa o pátio: aparece só no cronograma (ou pelo botão Canteiro)
+  setChk('Canteiro de obras', modoCor === 'crono'); aplicarCamadas();   // malha do aterro: só quando o usuário liga (Camadas → Mais camadas), pedido de 02/12/2026   // canteiro é provisório e ocupa o pátio: aparece só no cronograma (ou pelo botão Canteiro)
   aplicarCores();
 }));
 
@@ -2349,10 +2349,12 @@ function pick(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObjects(pickables.filter(m => visivel(m) && !(m.material && m.material.opacity < .5)), false)[0];
+  const hit = ray.intersectObjects(pickables.filter(m => visivel(m) && !(m.material && (m.material.opacity < .5 || m.material.visible === false))), false)[0];
   if (!hit) return null;
   if (hit.object === inst) return Q[instQ[hit.instanceId]].id;
-  return hit.object.userData.id;
+  const u = hit.object.userData;
+  if (u.zona && !document.querySelector('#camadas input[data-c="Malha do aterro"]')?.checked) return u.zona;
+  return u.id;
 }
 let down = null;
 renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
