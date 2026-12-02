@@ -1,0 +1,35 @@
+name: Foto do campo (apontadores)
+
+on:
+  schedule:
+    - cron: "0 9 * * *"      # todo dia às 06:00 de Brasília
+  workflow_dispatch:          # botão "Run workflow" para atualizar na hora
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  foto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar o cliente do Firestore
+        run: pip install google-cloud-firestore==2.19.0
+      - name: Ler a base de campo
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: python .github/ler_campo.py
+      - name: Publicar se mudou
+        run: |
+          git config user.name "foto-do-campo"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add campo.json
+          if git diff --cached --quiet; then echo "nada a publicar"; exit 0; fi
+          git commit -m "Foto do campo $(date -u +%Y-%m-%d)" && git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "o GitHub Pages publica pelo push"
+        env:
+          GH_TOKEN: ${{ github.token }}
