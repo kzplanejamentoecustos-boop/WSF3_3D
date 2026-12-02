@@ -1833,7 +1833,8 @@ const fimObra = () => cronoModo === 'real' ? fimAnimacao() : cronoMax;
 function kpisCrono() {
   const est = [...objetos.values()].filter(o => o.tipo === 'estaca' && porElem.has(o.id));
   const n = { nada: 0, crav: 0, conc: 0, arras: 0 };
-  est.forEach(o => { const s = estadoCrono(o.id, cronoD, cronoModo), fc = campo(o.id, cronoD); if (fc === 'ok' || s.feitos.has('arras') || (o.grupo === 'raiz' && s.feitos.has('cura'))) n.arras++; else if (fc) n.crav++; else if (s.feitos.has('conc')) n.conc++; else if (s.feitos.size || s.fazendo.size) n.crav++; else n.nada++; });
+  est.forEach(o => { const s = estadoCrono(o.id, cronoD, cronoModo); let fc = campo(o.id, cronoD); if (fc === 'and' && cronoModo === 'real' && apont.get(o.id)?.etapas3d) fc = null;   // estaca dos apontadores: conta pela etapa feita (como a cor)
+  if (fc === 'ok' || s.feitos.has('arras') || (o.grupo === 'raiz' && s.feitos.has('cura'))) n.arras++; else if (fc) n.crav++; else if (s.feitos.has('conc')) n.conc++; else if (s.feitos.size || s.fazendo.size) n.crav++; else n.nada++; });
   const atr = [...objetos.values()].filter(o => o.tipo === 'aterro' && (o.sub === 'conf' || o.sub === 'cais' || o.sub === 'corte' || o.sub === 'atc'));
   // pátio na cota final: pelas células de topo (conformação, faixa do cais, terraplanagem, aterro leste), já com os registros de campo
   const topo = atr.flatMap(o => o.meshes).filter(m => m.userData.a);
@@ -1883,7 +1884,7 @@ function contagemEm(D, modo) {
   let est = 0, estOk = 0, sup = 0, supOk = 0;
   for (const o of objetos.values()) {
     if (!porElem.has(o.id) || o.tipo === 'aterro' || o.tipo === 'canteiro' || o.tipo === 'edif' || o.tipo === 'torre') continue;
-    const s = estadoCrono(o.id, D, modo), fc = modo === 'real' ? campo(o.id, D) : null; if (!s) continue;
+    const s = estadoCrono(o.id, D, modo); let fc = modo === 'real' ? campo(o.id, D) : null; if (fc === 'and' && apont.get(o.id)?.etapas3d) fc = null; if (!s) continue;
     if (o.tipo === 'estaca') { est++; if (fc === 'ok' || s.feitos.has('arras') || (o.grupo === 'raiz' && s.feitos.has('cura'))) estOk++; }
     else { sup++; if (fc === 'ok' || (s.total && s.feitos.size >= s.total)) supOk++; }
   }
