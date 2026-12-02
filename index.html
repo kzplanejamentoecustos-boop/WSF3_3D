@@ -552,7 +552,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 
 // ---------- controle (localStorage) ----------
 let controle = {};
 try { controle = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { controle = {}; }
-function salvarControle() { try { localStorage.setItem(CHAVE, JSON.stringify(controle)); } catch (e) { toast('Não foi possível salvar neste navegador'); } }
+function salvarControle() { try { curvaS = null; } catch (e) { } try { localStorage.setItem(CHAVE, JSON.stringify(controle)); } catch (e) { toast('Não foi possível salvar neste navegador'); } }
 // avanço de campo vindo do controle dos apontadores (somente leitura): id do 3D -> { ini, fim, frac, etapas, origem }
 let apont = new Map();
 const stApont = (a, D) => a.fim && D >= a.fim ? 'ok' : a.ini && D >= a.ini ? 'and' : null;
@@ -1851,13 +1851,29 @@ function kpisCrono() {
 
 // ---- linha de base × tendência × realizado (pedido de 02/12/2026) ----
 // avanço físico aproximado: atividades do P6 ligadas ao 3D, cada uma pesando a sua duração na LB; parcial = proporcional ao tempo (no realizado, % físico do P6)
-function atividadesLigadas() { const m = new Map(); for (const ps of porElem.values()) for (const s of ps) if (s.c && !s.herd && !m.has(s.c)) m.set(s.c, s); return [...m.values()]; }
+function atividadesLigadas() {   // uma entrada por atividade do P6, com as peças do 3D ligadas a ela (e a etapa)
+  const m = new Map();
+  for (const [id, ps] of porElem) for (const s of ps) { if (!s.c || s.herd) continue; let a = m.get(s.c); if (!a) m.set(s.c, a = { ...s, els: [] }); a.els.push([id, s.e]); }
+  return [...m.values()];
+}
+// realizado pelo campo: fração das peças da atividade já feitas naquela etapa (apontadores) ou concluídas (registro manual), na data D
+function fracCampoAtiv(a, D) {
+  let f = 0;
+  for (const [id, e] of a.els) {
+    const ap = apont.get(id);
+    if (ap && ap.etapas3d && e && ETAPAS[e]) { const et = ap.etapas3d.find(x => x.k === e); f += et ? (et.fim && et.fim <= D ? 1 : et.ini && et.ini <= D ? .5 : 0) : ap.fim && ap.fim <= D ? 1 : 0; }
+    else { const c = campo(id, D); f += c === 'ok' ? 1 : c === 'and' ? .5 : 0; }
+  }
+  return a.els.length ? f / a.els.length : 0;
+}
 function avancoEm(ativ, D, modo) {
   let tot = 0, ok = 0;
   for (const s of ativ) {
     const b0 = s.bs || s.ps, b1 = s.be || s.pe; const w = Math.max(1, ((b1 || 0) - (b0 || 0)) / DIA); tot += w;
     const ini = iniModo(s, modo), fim = fimModo(s, modo);
-    if (fim && fim <= D) ok += w; else if (ini && ini <= D) ok += w * Math.max(0, Math.min(1, fim ? (D - ini) / (fim - ini) : (s.p || 0) / 100));
+    let f = fim && fim <= D ? 1 : ini && ini <= D ? Math.max(0, Math.min(1, fim ? (D - ini) / (fim - ini) : (s.p || 0) / 100)) : 0;
+    if (modo === 'real' && s.els) f = Math.max(f, fracCampoAtiv(s, D));   // P6 real ou campo, o que estiver mais adiantado
+    ok += w * f;
   }
   return tot ? 100 * ok / tot : 0;
 }
@@ -1875,7 +1891,7 @@ let curvaS = null;
 function calcularCurvaS() {
   const ativ = atividadesLigadas(); if (!ativ.length || !cronoMin || !cronoMax) { curvaS = null; return; }
   const fimM = m => Math.max(...ativ.map(s => +(fimModo(s, m) || 0)));
-  const dd = dataP6(CRONO.dataDados), N = 90, pts = { lb: [], plan: [], real: [] };
+  const dd = new Date(Math.max(+(dataP6(CRONO.dataDados) || 0), ultimoCampo() || 0)), N = 90, pts = { lb: [], plan: [], real: [] };   // real: até o último registro (P6 ou campo)
   for (let i = 0; i <= N; i++) {
     const D = new Date(+cronoMin + (cronoMax - cronoMin) * i / N);
     pts.lb.push([+D, avancoEm(ativ, D, 'lb')]); pts.plan.push([+D, avancoEm(ativ, D, 'plan')]);
@@ -2799,8 +2815,8 @@ function aplicarApontadores(base, origem) {
     }
     }
   }
-  apont = novo;
-  Object.assign(apontInfo, { n: (d.registros || []).length, semPar, salvoEm: origem.salvoEm, lido: origem.lido, cache: origem.cache });
+  apont = novo; try { curvaS = null; } catch (e) { }   // a curva S do realizado passa a usar o campo novo
+  Object.assign(apontInfo, { n: (d.registros || []).length, semPar, salvoEm: origem.salvoEm, lido: origem.lido, cache: origem.cache, foto: origem.foto });
   mostrarApontInfo(); aplicarCores(); if (selecionado) selecionar(selecionado);
 }
 function mostrarApontInfo(msg) {
@@ -2829,9 +2845,13 @@ async function carregarApontadores() {
     const semLogin = e.code === 'sem-login' || /permission/i.test(String(e.code || e.message || ''));
     apontInfo.estado = semLogin ? 'login' : 'erro';
     let cache = null; try { cache = JSON.parse(localStorage.getItem(APONT.cache) || 'null'); } catch (x) { }
-    if (cache && cache.base) aplicarApontadores(cache.base, { salvoEm: cache.salvoEm || cache.base.salvoEm, lido: cache.lido, cache: true });
-    const aviso = semLogin ? 'Sem login do Portal KZ neste navegador: entre pelo botão abaixo e depois clique em <b>Atualizar do campo</b>.' : `Não foi possível ler o controle dos apontadores (${esc(e.message)}).`;
-    if (cache && cache.base) { $('#apontLogin').hidden = !semLogin; $('#apontInfo').insertAdjacentHTML('afterbegin', `<span style="color:#b45309">${aviso}</span><br>`); }
+    // foto diária publicada junto do 3D (campo.json, rotina do GitHub Actions): vale para quem abre sem login
+    let foto = null; try { const r = await fetch('campo.json', { cache: 'no-store' }); if (r.ok) foto = await r.json(); } catch (x) { }
+    if (foto && foto.base && !(cache && cache.base && String(cache.salvoEm || '') > String(foto.salvoEm || ''))) cache = { ...foto, foto: true };
+    if (cache && cache.base) aplicarApontadores(cache.base, { salvoEm: cache.salvoEm || cache.base.salvoEm, lido: cache.lido, cache: !cache.foto, foto: !!cache.foto });
+    const aviso = cache && cache.foto ? `Foto diária do campo (lida em ${new Date(cache.lido).toLocaleString('pt-BR')}). Com login do Portal KZ, o 3D lê o campo ao vivo.`
+      : semLogin ? 'Sem login do Portal KZ neste navegador: entre pelo botão abaixo e depois clique em <b>Atualizar do campo</b>.' : `Não foi possível ler o controle dos apontadores (${esc(e.message)}).`;
+    if (cache && cache.base) { $('#apontLogin').hidden = !semLogin; $('#apontInfo').insertAdjacentHTML('afterbegin', `<span style="color:${cache.foto ? '#1d4ed8' : '#b45309'}">${aviso}</span><br>`); }
     else mostrarApontInfo(`<span style="color:#b45309">${aviso}</span><br>Sem o controle dos apontadores, o avanço real usa só o registro manual e as datas reais do P6.`);
   }
 }
