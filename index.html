@@ -1838,7 +1838,7 @@ function rotuloCrono(o) {
   if (s.feitos.size || s.fazendo.size) return 'Em andamento';
   return 'Não iniciado';
 }
-let cronoD = dataP6(CRONO.dataDados) || new Date(), cronoModo = 'plan', cronoPlay = null;
+let cronoD = (() => { const h = new Date(); h.setHours(0, 0, 0, 0); return h; })(), cronoModo = 'plan', cronoPlay = null;
 function configurarCrono() {
   if (!porElem.size) mapearCrono();
   if (!curvaS) calcularCurvaS();
