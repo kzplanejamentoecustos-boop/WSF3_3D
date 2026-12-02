@@ -3,130 +3,239 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TECON Salvador 3D</title>
+<title>TECON Salvador · Controle 3D/4D</title>
 <style>
+/* ===== TECON 3D · visual "central de comando" (02/12/2026) ===== */
 :root{
-  --navy:#1e3a5f; --navy2:#16304f; --acc:#2f80c4;
-  --bg:#f1f5f9; --card:#ffffff; --line:#dbe3ec; --tx:#1e293b; --tx2:#64748b;
-  --ok:#2e9e5b; --wip:#e39b12; --stop:#d64545; --none:#94a3b8;
+  --navy:#0f2a4a; --navy2:#0a1c33; --navy3:#163b66; --acc:#2f86de; --acc2:#1fb5c9; --acc-soft:#e8f2fd;
+  --bg:#e9eef5; --panel:#f4f7fb; --card:#ffffff; --line:#e1e8f0; --line2:#eef2f7; --tx:#0f1f33; --tx2:#5b6b80; --tx3:#8a98ab;
+  --ok:#22a05a; --wip:#e8a317; --stop:#dc4b4b; --none:#94a3b8;
+  --r:12px; --sh1:0 1px 2px rgba(15,31,51,.05),0 1px 1px rgba(15,31,51,.03); --sh2:0 10px 30px rgba(10,28,51,.16),0 2px 6px rgba(10,28,51,.08);
+  --glass:rgba(255,255,255,.80);
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--tx);background:var(--bg);font-size:13px}
+html,body{margin:0;height:100%;font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--tx);background:var(--bg);font-size:13px;-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}
-header{height:56px;background:var(--navy);color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px}
-header .tit{display:flex;flex-direction:column;line-height:1.2;min-width:0}
-header .tit b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header .tit span{font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#c9d3df;border-radius:10px;border:3px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background-color:#a9b6c6}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* ---- cabeçalho ---- */
+header{height:60px;background:linear-gradient(100deg,var(--navy2) 0%,var(--navy) 55%,var(--navy3) 100%);color:#fff;display:flex;align-items:center;gap:12px;padding:0 14px 0 10px;position:relative;z-index:30;box-shadow:0 2px 10px rgba(5,15,30,.35)}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--acc2),var(--acc) 40%,transparent 85%);opacity:.9}
+.marca{display:flex;align-items:center;gap:11px;min-width:0}
+.logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(140deg,var(--acc2),var(--acc) 55%,#1d5fb3);display:grid;place-items:center;box-shadow:0 4px 14px rgba(47,134,222,.45),inset 0 1px 0 rgba(255,255,255,.35);flex:none}
+.logo svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+header .tit{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+header .tit b{font-size:15px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .tit b em{font-style:normal;color:#9fd3ff;font-weight:600}
+header .tit span{font-size:11px;color:#a9bfd8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header .esp{flex:1}
-.hbtn{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:6px 11px}
-.hbtn:hover{background:rgba(255,255,255,.2)}
-.hbtn.on{background:#fff;color:var(--navy)}
+.hgrupo{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:11px;padding:3px}
+.hgrupo .rot{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#86a2c2;padding:0 6px 0 7px}
+.hbtn{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:transparent;color:#dce8f6;border:0;border-radius:8px;padding:7px 11px;font-weight:600;font-size:12.5px;transition:background .15s,color .15s}
+.hbtn:hover{background:rgba(255,255,255,.12);color:#fff}
+.hbtn.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.hbtn.pri{background:linear-gradient(135deg,var(--acc),#1f6fc4);color:#fff;box-shadow:0 3px 12px rgba(47,134,222,.45)}
+.hbtn.pri:hover{filter:brightness(1.08)}
 #btnPainel{display:none}
-#app{position:absolute;top:56px;left:0;right:0;bottom:0;display:grid;grid-template-columns:290px 1fr 340px}
-aside{background:var(--card);overflow:auto;border-right:1px solid var(--line)}
-#dir{border-right:0;border-left:1px solid var(--line)}
-.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
-.sec h3{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx2)}
+
+/* ---- estrutura ---- */
+#app{position:absolute;top:60px;left:0;right:0;bottom:0;display:grid;grid-template-columns:auto 1fr 348px}
+aside{overflow:auto}
+#esq{display:flex;background:var(--panel);border-right:1px solid var(--line);overflow:hidden}
+.rail{width:66px;flex:none;background:linear-gradient(180deg,#0d2340,#0b1d35);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:6px}
+.rail button{width:52px;border:0;background:transparent;color:#8fa8c6;border-radius:11px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;font-weight:600;letter-spacing:.02em;position:relative;transition:background .15s,color .15s}
+.rail button svg.ic{width:21px;height:21px}
+.rail button:hover{background:rgba(255,255,255,.07);color:#fff}
+.rail button.on{background:rgba(47,134,222,.18);color:#fff}
+.rail button.on::before{content:"";position:absolute;left:-7px;top:10px;bottom:10px;width:3px;border-radius:3px;background:linear-gradient(var(--acc2),var(--acc))}
+.rail .fim{margin-top:auto}
+#gaveta{width:318px;overflow:auto;padding:4px 0 14px}
+#gaveta[hidden]{display:none}
+.gtit{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px}
+.gtit h2{margin:0;font-size:16px;font-weight:700;color:var(--navy)}
+.gtit span{font-size:11px;color:var(--tx3)}
+#dir{background:var(--panel);border-left:1px solid var(--line);padding-bottom:14px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin:10px 12px;padding:14px;box-shadow:var(--sh1)}
+.sec h3{margin:0 0 10px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--tx2);display:flex;align-items:center;gap:7px}
+.sec h3::before{content:"";width:4px;height:13px;border-radius:3px;background:linear-gradient(var(--acc2),var(--acc));flex:none}
+.sec.nota{background:transparent;border:0;box-shadow:none;padding:4px 16px}
+
+/* ---- KPIs ---- */
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.kpi.dest{background:linear-gradient(135deg,var(--navy),#2b5a8c);color:#fff;border:0;grid-column:span 2}
-.kpi small{display:block;font-size:10.5px;opacity:.75}
-.kpi b{font-size:18px}
-.chk{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}
-.chk input{margin:0;width:auto;flex:none}
-.chk i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
-.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
-.seg button{flex:1;border:0;background:#fff;padding:6px 4px;color:var(--tx2)}
-.seg button.on{background:var(--navy);color:#fff}
-#modoCor{flex-wrap:wrap}#modoCor button{flex:1 1 30%;min-width:0}
-.lista button{display:flex;width:100%;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 9px;margin-bottom:5px;text-align:left}
-.lista button:hover{border-color:var(--acc)}
-.lista button.sel{border-color:var(--navy);background:#eef4fb}
-.lista .dot{width:9px;height:9px;border-radius:50%;flex:none}
-.lista .n{font-weight:600;width:34px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:linear-gradient(180deg,#fff,#f8fafd)}
+.kpi.dest{background:radial-gradient(120% 140% at 100% 0%,rgba(31,181,201,.35),transparent 55%),linear-gradient(135deg,var(--navy),#1d5fa8);color:#fff;border:0;grid-column:span 2;box-shadow:0 6px 18px rgba(15,42,74,.25)}
+.kpi small{display:block;font-size:10.5px;color:var(--tx2);font-weight:600;letter-spacing:.02em}
+.kpi.dest small{color:#b9d6f2}
+.kpi b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi.dest b{font-size:24px}
+
+/* ---- controles ---- */
+.chk{display:flex;align-items:center;gap:9px;padding:4px 2px;cursor:pointer;border-radius:6px}
+.chk:hover{background:#f3f6fa}
+.chk input{margin:0;width:15px;height:15px;flex:none;accent-color:var(--acc)}
+.chk i{width:12px;height:12px;border-radius:4px;display:inline-block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.seg{display:flex;background:#edf1f6;border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;padding:7px 6px;color:var(--tx2);border-radius:8px;font-weight:600;transition:background .15s,color .15s}
+.seg button:hover{color:var(--tx)}
+.seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(15,31,51,.15)}
+#modoCor{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;background:transparent;padding:0}
+#modoCor button{grid-column:span 2}#modoCor button[data-m=crono],#modoCor button[data-m=proj]{grid-column:span 3}
+#modoCor button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 2px 8px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:10.5px;color:var(--tx2);min-width:0}
+#modoCor button svg.ic{width:20px;height:20px;color:#7b8ca3}
+#modoCor button:hover{border-color:#b9cde3;color:var(--tx)}
+#modoCor button.on{background:linear-gradient(160deg,var(--navy),#1d5fa8);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(15,42,74,.28)}
+#modoCor button.on svg.ic{color:#9fd3ff}
+.lista button{display:flex;width:100%;align-items:center;gap:9px;border:1px solid var(--line2);background:#fff;border-radius:9px;padding:8px 10px;margin-bottom:5px;text-align:left;transition:border-color .15s,box-shadow .15s}
+.lista button:hover{border-color:#b9cde3;box-shadow:var(--sh1)}
+.lista button.sel{border-color:var(--acc);background:var(--acc-soft)}
+.lista .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 3px rgba(0,0,0,.04)}
+.lista .n{font-weight:700;width:34px}
 .lista .d{flex:1;color:var(--tx2)}
-.lista .t{font-variant-numeric:tabular-nums}
+.lista .t{font-variant-numeric:tabular-nums;font-weight:600}
 .btns{display:flex;gap:6px;flex-wrap:wrap}
-.btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 10px}
-.btn:hover{border-color:var(--acc)}
-.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
-#cena{position:relative;overflow:hidden;background:#dfe7ef}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;color:var(--tx);font-weight:600;font-size:12px;text-decoration:none;transition:border-color .15s,box-shadow .15s,transform .05s}
+.btn:hover{border-color:#a9c3e0;box-shadow:0 2px 6px rgba(15,31,51,.08)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(135deg,var(--acc),#1f6fc4);border-color:transparent;color:#fff;box-shadow:0 3px 10px rgba(47,134,222,.35)}
+.btn.pri:hover{filter:brightness(1.06)}
+label.f{display:block;margin:12px 0 5px;color:var(--tx2);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+select,input,textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;color:var(--tx);transition:border-color .15s,box-shadow .15s}
+select:focus,input:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px rgba(47,134,222,.15)}
+textarea{min-height:64px;resize:vertical}
+input[type=range]{padding:0;border:0;accent-color:var(--acc);background:transparent;box-shadow:none}
+details summary{cursor:pointer;font-weight:600;color:var(--navy)}
+.barra{height:8px;background:#e6ecf3;border-radius:6px;overflow:hidden;margin-top:6px}
+.barra i{display:block;height:100%;background:var(--ok)}
+.nota{font-size:11.5px;color:var(--tx2);line-height:1.5}
+.prog{margin:8px 0 11px}
+.prog .l{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.prog .l span:last-child{color:var(--tx2);font-variant-numeric:tabular-nums;font-weight:500}
+.prog .barra{display:flex;height:7px;margin-top:5px}
+.prog .barra i{display:block;height:100%}
+.linha-opc{display:flex;align-items:center;gap:8px;margin-top:9px}
+.linha-opc span{color:var(--tx2);font-size:12px;white-space:nowrap}
+.linha-opc select{width:auto;flex:1;padding:5px 7px}
+.grp{margin-bottom:4px}
+.grp-t{font-weight:700;color:var(--navy);border-top:1px solid var(--line2);padding-top:9px !important;margin-top:5px}
+.grp:first-child .grp-t{border-top:0;margin-top:0;padding-top:3px !important}
+.grp-i{padding-left:20px}
+#painelCrono .seg,#painelProj .seg{margin-bottom:8px}
+#cronoKpis .kpis{gap:6px}
+
+/* ---- cena 3D ---- */
+#cena{position:relative;overflow:hidden;background:radial-gradient(130% 100% at 50% 0%,#eef3f8,#d5dfea)}
 #cena canvas{display:block}
-.rotulos{position:absolute;top:0;left:0;pointer-events:none;z-index:3}   /* contexto próprio: os z-index dos rótulos não passam por cima das janelas */
-.lbl{background:rgba(30,58,95,.88);color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;white-space:nowrap}
+.rotulos{position:absolute;top:0;left:0;pointer-events:none;z-index:3}
+.lbl{background:rgba(15,42,74,.9);color:#fff;font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .lbl.pt{background:#b91c1c;font-weight:700;border-radius:50%;padding:1px 6px}
-#tooltip{position:absolute;pointer-events:none;background:rgba(15,23,42,.9);color:#fff;padding:4px 8px;border-radius:5px;font-size:12px;display:none;z-index:5;white-space:nowrap}
-#bussola{position:absolute;right:14px;top:14px;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;z-index:4}
+.lbl.eixo{background:#fff;color:var(--navy);border:1.5px solid var(--navy);font-weight:700;padding:0 6px}
+.vidro{background:var(--glass);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.7);box-shadow:var(--sh2)}
+#tooltip{position:absolute;pointer-events:none;background:rgba(10,28,51,.92);color:#fff;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600;display:none;z-index:5;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+#bussola{position:absolute;right:16px;top:16px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:4}
 #bussola svg{width:40px;height:40px}
-#legenda{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border-radius:8px;padding:8px 10px;box-shadow:0 1px 4px rgba(0,0,0,.15);font-size:11.5px;z-index:4;max-width:calc(100% - 24px)}
-#legenda div{display:flex;align-items:center;gap:6px;margin:2px 0}
-#legenda i{width:11px;height:11px;border-radius:3px;display:inline-block}
-#ajuda{position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.9);border-radius:8px;padding:6px 10px;font-size:11px;color:var(--tx2);z-index:4}
-#carregando{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#dfe7ef;z-index:10;font-size:14px;color:var(--navy);text-align:center;padding:20px}
+#ferrCena{position:absolute;right:20px;top:86px;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:12px;z-index:4}
+.fbtn{width:40px;height:40px;border:0;background:transparent;border-radius:9px;color:var(--tx2);display:grid;place-items:center;transition:background .15s,color .15s}
+.fbtn:hover{background:rgba(15,42,74,.08);color:var(--navy)}
+.fbtn.on{background:var(--navy);color:#fff}
+.fbtn svg.ic{width:20px;height:20px}
+.fsep{height:1px;background:rgba(15,42,74,.1);margin:3px 6px}
+#chipModo{position:absolute;left:16px;top:16px;z-index:4;display:flex;align-items:center;gap:9px;padding:7px 13px 7px 9px;border-radius:999px;font-weight:600;font-size:12px;color:var(--navy)}
+#chipModo i{width:22px;height:22px;border-radius:50%;background:linear-gradient(140deg,var(--acc2),var(--acc));display:grid;place-items:center}
+#chipModo i svg.ic{width:13px;height:13px;stroke:#fff}
+#chipModo small{color:var(--tx2);font-weight:500}
+#legenda{position:absolute;left:16px;bottom:16px;border-radius:14px;padding:11px 14px;font-size:11.5px;z-index:4;max-width:min(380px,calc(100% - 32px));max-height:calc(100% - 90px);overflow:auto}
+#legenda:empty{display:none}
+#legenda div{display:flex;align-items:center;gap:8px;margin:3px 0}
+#legenda b{color:var(--navy)}
+#legenda i{width:12px;height:12px;border-radius:4px;display:inline-block;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+#ajuda{position:absolute;right:16px;bottom:16px;border-radius:12px;padding:8px 12px;font-size:10.5px;line-height:1.45;color:var(--tx2);z-index:4;max-width:330px}
+#fontesCena{position:absolute;top:60px;left:16px;display:flex;flex-direction:column;align-items:flex-start;gap:5px;z-index:4;pointer-events:none}
+#fontesCena span{display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:600;color:var(--navy);white-space:nowrap}
+#fontesCena i{width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 3px rgba(47,134,222,.15)}
+#carregando{position:absolute;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:radial-gradient(120% 100% at 50% 0%,#eef3f8,#d3dde9);z-index:10;font-size:14px;font-weight:600;color:var(--navy);text-align:center;padding:20px}
+#carregando::before{content:"";width:46px;height:46px;border-radius:50%;border:4px solid rgba(47,134,222,.18);border-top-color:var(--acc);animation:gira 0.9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+#nomesEl{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+#nomesEl div{position:absolute;transform:translate(-50%,-100%);background:rgba(255,255,255,.94);color:#0f172a;border:1px solid #94a3b8;border-radius:4px;font:600 11px Inter,Segoe UI,Arial,sans-serif;padding:0 4px;white-space:nowrap}
+
+/* ---- inspetor (elemento selecionado) ---- */
 .vazio{color:var(--tx2);padding:28px 18px;text-align:center;line-height:1.5}
-.inf h2{margin:0;font-size:17px}
-.inf .sub{color:var(--tx2);margin-top:2px}
-.inf table{width:100%;border-collapse:collapse;margin-top:6px}
-.inf td{padding:5px 0;border-bottom:1px solid #eef2f6;vertical-align:top}
-.inf td:first-child{color:var(--tx2);width:44%;padding-right:8px}
-.tag{display:inline-block;font-size:9.5px;border-radius:4px;padding:0 5px;margin-left:5px;vertical-align:1px;font-weight:600}
-.tag.ext{background:#dcf2e4;color:#1d6b3d}
+.dica{display:flex;gap:10px;align-items:flex-start;margin:12px 12px 2px;padding:11px 13px;border-radius:var(--r);background:linear-gradient(135deg,#eaf3fd,#eefaf9);border:1px solid #d5e6f7;color:#2d4a6b;font-size:12px;line-height:1.45}
+.dica svg.ic{color:var(--acc);margin-top:1px}
+.sec.inf{padding:0;overflow:hidden}
+.inf .cab{padding:14px 14px 12px;background:radial-gradient(120% 160% at 100% 0%,rgba(31,181,201,.28),transparent 55%),linear-gradient(135deg,var(--navy),#1d5fa8);color:#fff}
+.inf h2{margin:0;font-size:16.5px;font-weight:700;line-height:1.3}
+.inf .sub{display:inline-block;margin-top:6px;font:600 11px ui-monospace,Consolas,monospace;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:2px 7px;color:#d8e9fb}
+.inf #fechar{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);color:#fff;width:30px;height:30px;padding:0;justify-content:center;border-radius:8px}
+.inf #fechar:hover{background:rgba(255,255,255,.25)}
+.inf table{width:calc(100% - 28px);border-collapse:collapse;margin:8px 14px 12px}
+.inf td{padding:7px 0;border-bottom:1px solid var(--line2);vertical-align:top;line-height:1.45}
+.inf tr:last-child td{border-bottom:0}
+.inf td:first-child{color:var(--tx2);width:42%;padding-right:10px;font-size:12px}
+.sec table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;font-size:12px}
+.sec:not(.inf) td,.sec:not(.inf) th{padding:6px 5px;border-bottom:1px solid var(--line2);vertical-align:top;text-align:left;line-height:1.4}
+.sec:not(.inf) th{font-size:10.5px;color:var(--tx2);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.sec:not(.inf) tr:last-child td{border-bottom:0}
+.sec:not(.inf) td:first-child{white-space:nowrap;font-weight:600}
+#projResumo td:first-child{white-space:normal}
+#projResumo td,#projResumo th{padding:5px 3px}
+.docs{display:flex;flex-direction:column;gap:6px}
+.doc{border:1px solid var(--line2);border-radius:9px;padding:8px 10px;background:#fbfcfe}
+.doc .dc{display:flex;align-items:center;gap:7px;font:700 11.5px ui-monospace,Consolas,monospace;color:var(--navy)}
+.doc .dc i{width:10px;height:10px;border-radius:3px;flex:none}
+.doc .dc span{margin-left:auto;font:600 10.5px Inter,sans-serif;color:var(--tx3)}
+.doc .dt{font-size:12px;margin:3px 0 2px;line-height:1.35}
+.doc .nota{font-size:11px}
+.tag{display:inline-block;font-size:9.5px;border-radius:5px;padding:1px 6px;margin-left:5px;vertical-align:1px;font-weight:700;letter-spacing:.02em}
+.tag.ext{background:#dcf4e6;color:#17683a}
 .tag.int{background:#fdf0d5;color:#8a5a00}
 .tag.dec{background:#ece3f7;color:#5b3b8c}
-label.f{display:block;margin:8px 0 3px;color:var(--tx2);font-size:11.5px}
-select,input,textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:#fff;color:var(--tx)}
-textarea{min-height:64px;resize:vertical}
-.barra{height:8px;background:#e8edf3;border-radius:5px;overflow:hidden;margin-top:6px}
-.barra i{display:block;height:100%;background:var(--ok)}
-.nota{font-size:11.5px;color:var(--tx2);line-height:1.45}
-.prog{margin:6px 0 9px}
-.prog .l{display:flex;justify-content:space-between;gap:8px}
-.prog .l span:last-child{color:var(--tx2);font-variant-numeric:tabular-nums}
-.prog .barra{display:flex;height:7px;margin-top:4px}
-.prog .barra i{display:block;height:100%}
-#nomesEl{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
-#nomesEl div{position:absolute;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#0f172a;border:1px solid #94a3b8;border-radius:3px;font:600 11px Segoe UI,Arial,sans-serif;padding:0 4px;white-space:nowrap}
-.lbl.eixo{background:#fff;color:var(--navy);border:1px solid var(--navy);font-weight:700;padding:0 5px}
-.linha-opc{display:flex;align-items:center;gap:8px;margin-top:8px}
-.linha-opc select{width:auto;flex:1;padding:4px 6px}
+
+/* ---- menus, janelas, avisos ---- */
 .menuN{position:relative}
-.drop{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border-radius:9px;box-shadow:0 8px 24px rgba(15,23,42,.22);min-width:230px;padding:5px;z-index:45}
+.drop{position:absolute;right:0;top:calc(100% + 8px);background:#fff;border-radius:12px;box-shadow:var(--sh2);border:1px solid var(--line);min-width:250px;padding:6px;z-index:45}
 .drop[hidden]{display:none}
-.drop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;color:var(--tx);font-weight:600}
+.drop button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 11px;border-radius:8px;color:var(--tx);font-weight:600}
 .drop button small{display:block;font-weight:400;color:var(--tx2);font-size:11px}
-.drop button:hover{background:#eef4fb}
-#modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
+.drop button:hover{background:var(--acc-soft)}
+#modal{position:fixed;inset:0;background:rgba(8,20,38,.5);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
 #modal[hidden]{display:none}
-.mcx{background:#fff;border-radius:12px;width:min(540px,100%);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 18px 50px rgba(0,0,0,.3)}
-.mt{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:15px;color:var(--navy)}
-.mc{padding:14px 18px;overflow:auto}
-.mr{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.mcx{background:#fff;border-radius:16px;width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden}
+.mt{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:700;font-size:15px;color:var(--navy);background:linear-gradient(180deg,#f7fafd,#fff)}
+.mc{padding:16px 20px;overflow:auto}
+.mr{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;background:#fafbfd}
 .bases{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.bases label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
-.bases label:hover{border-color:var(--acc)}
-.bases label:has(input:checked){border-color:var(--navy);background:#eef4fb}
-.bases input[type=radio]{width:auto;margin:3px 0 0;flex:none}
+.bases label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer}
+.bases label:hover{border-color:#a9c3e0}
+.bases label:has(input:checked){border-color:var(--acc);background:var(--acc-soft)}
+.bases input[type=radio]{width:auto;margin:3px 0 0;flex:none;accent-color:var(--acc)}
 .bases .bn{font-weight:600}
 .bases .bd{font-size:11.5px;color:var(--tx2)}
-.confirma{background:#fff8e6;border:1px solid #f3d38a;border-radius:8px;padding:12px 14px;line-height:1.5}
+.confirma{background:#fff8e6;border:1px solid #f3d38a;border-radius:10px;padding:12px 14px;line-height:1.5}
 .confirma b{color:var(--navy)}
-.grp{margin-bottom:6px}
-.grp-t{font-weight:700;color:var(--navy);border-top:1px solid #eef2f6;padding-top:7px !important;margin-top:3px}
-.grp:first-child .grp-t{border-top:0;margin-top:0;padding-top:3px !important}
-.grp-i{padding-left:18px}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:8px 14px;border-radius:8px;display:none;z-index:70}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:linear-gradient(135deg,var(--navy),#1d5fa8);color:#fff;padding:10px 18px;border-radius:999px;display:none;z-index:70;font-weight:600;box-shadow:0 10px 30px rgba(10,28,51,.35)}
+
+@media (max-width:1350px){ #app{grid-template-columns:auto 1fr 310px} #gaveta{width:290px} header .tit span{display:none} }
+@media (max-width:1250px){ #app{grid-template-columns:auto 1fr 300px} #gaveta{width:280px} .hgrupo .rot{display:none} #ajuda{display:none} }
+@media (max-width:1150px){ .hbtn span.tx{display:none} #fontesCena{display:none} }
 @media (max-width:900px){
-  #btnPainel{display:inline-block}
-  header .tit span{display:none}
+  #btnPainel{display:inline-flex}
+  header .tit{display:none}
+  header{gap:8px}
   #app{grid-template-columns:1fr}
-  #esq{position:absolute;left:0;top:0;bottom:0;width:min(300px,88vw);z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:2px 0 12px rgba(0,0,0,.2)}
+  #esq{position:absolute;left:0;top:0;bottom:0;width:min(400px,94vw);z-index:20;transform:translateX(-102%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.25)}
   #esq.aberto{transform:none}
-  #dir{position:absolute;left:0;right:0;bottom:0;max-height:55%;z-index:15;border-left:0;border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.15);display:none}
+  #gaveta{flex:1;width:auto}
+  #dir{position:absolute;left:0;right:0;bottom:0;max-height:58%;z-index:15;border-left:0;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.18);display:none;border-radius:16px 16px 0 0}
   #dir.aberto{display:block}
-  #ajuda{display:none}
   #legenda{font-size:10.5px}
+  #chipModo small{display:none}
 }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -135,52 +244,79 @@ textarea{min-height:64px;resize:vertical}
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cubo" viewBox="0 0 24 24"><path d="M12 2.5 3.5 7v10l8.5 4.5 8.5-4.5V7z"/><path d="m3.5 7 8.5 4.5L20.5 7M12 11.5v10"/></symbol>
+  <symbol id="i-planta" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></symbol>
+  <symbol id="i-alvo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-camadas" viewBox="0 0 24 24"><path d="M12 2.5 2.5 7.5 12 12.5l9.5-5z"/><path d="m2.5 12 9.5 5 9.5-5"/><path d="m2.5 16.5 9.5 5 9.5-5"/></symbol>
+  <symbol id="i-analise" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></symbol>
+  <symbol id="i-dados" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+  <symbol id="i-nuvem" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.3 13a3.5 3.5 0 0 0 2.2 6z"/><path d="M12 12v6m-2.5-2.5L12 18l2.5-2.5"/></symbol>
+  <symbol id="i-conteiner" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="12" rx="1.5"/><path d="M7 7v12M11.5 7v12M16 7v12"/><path d="M6 7l1.5-3h9L18 7"/></symbol>
+  <symbol id="i-capacete" viewBox="0 0 24 24"><path d="M2 18.5h20"/><path d="M4 18.5v-2a8 8 0 0 1 16 0v2"/><path d="M10 9V5.5h4V9"/></symbol>
+  <symbol id="i-estaca" viewBox="0 0 24 24"><path d="M3 5h18"/><path d="M6.5 5v14.5M12 5v14.5M17.5 5v14.5"/><path d="M5 19.5h3M10.5 19.5h3M16 19.5h3"/></symbol>
+  <symbol id="i-tipo" viewBox="0 0 24 24"><circle cx="7" cy="7" r="4"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="m17 2.5 4.5 7.5h-9z"/><path d="M3 17h7M3 21h7"/></symbol>
+  <symbol id="i-quadra" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.2"/></symbol>
+  <symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6.5"/></symbol>
+  <symbol id="i-crono" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M7 14h4M7 17.5h7"/></symbol>
+  <symbol id="i-proj" viewBox="0 0 24 24"><path d="M14 2.5H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5z"/><path d="M14 2.5v6h6"/><path d="m9 15 2 2 4-4.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-recolher" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5"/><path d="M19 4v16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+</svg>
 <header>
-  <button class="hbtn" id="btnPainel" title="Camadas">☰</button>
-  <div class="tit">
-    <b>TECON Salvador · Expansão — Layout Geral 3D</b>
-    <span>WS-F3-CON-ENG-BSC-CIV-DWG-00001 · Projeto Básico · Para aprovação (28/08/2026)</span>
+  <button class="hbtn" id="btnPainel" title="Painel"><svg class="ic"><use href="#i-menu"/></svg></button>
+  <div class="marca">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M3 15.5 12 20l9-4.5"/><path d="M3 11.5 12 16l9-4.5"/><path d="M12 3 3 7.5 12 12l9-4.5z"/></svg></div>
+    <div class="tit">
+      <b>TECON Salvador · <em>Expansão</em> — Controle 3D/4D da obra</b>
+      <span>Layout geral WS-F3-CON-ENG-BSC-CIV-DWG-00001 · fundação, superestrutura, pátio, canteiro, cronograma P6, campo e projetos</span>
+    </div>
   </div>
   <div class="esp"></div>
+  <div class="hgrupo" title="O que aparece no modelo">
+    <span class="rot">Mostrar</span>
+    <button class="hbtn on" id="btnOperacao" title="Mostra ou oculta o que não é obra: contêineres, RTGs, estantes reefer, postes de iluminação e faixas"><svg class="ic"><use href="#i-conteiner"/></svg><span class="tx">Operação</span></button>
+    <button class="hbtn" id="irCanteiro" title="Vai até o canteiro de obras"><svg class="ic"><use href="#i-capacete"/></svg><span class="tx">Canteiro</span></button>
+    <button class="hbtn" id="modoFund" title="Mostra a fundação sob a laje"><svg class="ic"><use href="#i-estaca"/></svg><span class="tx">Fundação</span></button>
+  </div>
   <div class="menuN">
-    <button class="hbtn" id="btnNuvem" title="Salvar ou carregar as atualizações de controle na nuvem (Firebase)">Salvar / Carregar ▾</button>
+    <button class="hbtn pri" id="btnNuvem" title="Salvar ou carregar as atualizações de controle na nuvem (Firebase)"><svg class="ic"><use href="#i-nuvem"/></svg><span class="tx">Salvar / Carregar</span> ▾</button>
     <div class="drop" id="dropNuvem" hidden>
       <button data-a="salvar">Salvar atualizações<small>gravar numa base da nuvem</small></button>
       <button data-a="carregar">Carregar atualizações<small>abrir uma base da nuvem</small></button>
     </div>
   </div>
-  <button class="hbtn on" id="btnOperacao" title="Mostra ou oculta o que não é obra: contêineres, RTGs, estantes reefer, postes de iluminação e faixas">Operação</button>
-  <button class="hbtn" id="irCanteiro" title="Vai até o canteiro de obras">Canteiro</button>
-  <button class="hbtn" id="modoFund" title="Mostra a fundação sob a laje">Fundação</button>
-  <button class="hbtn on" id="vista3d">3D</button>
-  <button class="hbtn" id="vistaPlanta">Planta</button>
-  <button class="hbtn" id="recentrar" title="Voltar à vista inicial">⟲</button>
 </header>
 
 <div id="app">
   <aside id="esq">
+    <nav class="rail">
+      <button data-aba="analise" class="on" title="Análise: colorir por tipo, status, cronograma P6, projetos e avanço de campo"><svg class="ic"><use href="#i-analise"/></svg>Análise</button>
+      <button data-aba="camadas" title="Camadas visíveis no modelo"><svg class="ic"><use href="#i-camadas"/></svg>Camadas</button>
+      <button data-aba="dados" title="Dados de controle: exportar e importar"><svg class="ic"><use href="#i-dados"/></svg>Dados</button>
+      <button class="fim" id="recolherGaveta" title="Recolher / abrir o painel"><svg class="ic"><use href="#i-recolher"/></svg></button>
+    </nav>
+    <div id="gaveta">
+    <div class="aba" data-aba="analise">
+    <div class="gtit"><h2>Análise</h2><span>colorir e acompanhar</span></div>
     <div class="sec">
       <h3>Colorir por</h3>
       <div class="seg" id="modoCor">
-        <button data-m="tipo" class="on">Tipo</button>
-        <button data-m="quadra">Quadra</button>
-        <button data-m="status">Status</button>
-        <button data-m="crono">Cronograma</button>
-        <button data-m="proj" title="Pinta cada elemento pelo status dos seus desenhos na lista de documentos (CONTROLE DE PROJETOS EXE)">Projetos</button>
+        <button data-m="tipo" class="on" title="Cores por tipo de elemento"><svg class="ic"><use href="#i-tipo"/></svg>Tipo</button>
+        <button data-m="quadra" title="Cores por quadra de contêineres"><svg class="ic"><use href="#i-quadra"/></svg>Quadra</button>
+        <button data-m="status" title="Status registrado no controle (manual ou apontadores)"><svg class="ic"><use href="#i-status"/></svg>Status</button>
+        <button data-m="crono" title="Simulação 4D pelo cronograma P6"><svg class="ic"><use href="#i-crono"/></svg>Cronograma</button>
+        <button data-m="proj" title="Pinta cada elemento pelo status dos seus desenhos na lista de documentos (CONTROLE DE PROJETOS EXE)"><svg class="ic"><use href="#i-proj"/></svg>Projetos</button>
       </div>
-    </div>
-    <div class="sec" id="painelApont">
-      <h3>Avanço de campo</h3>
-      <p class="nota" id="apontInfo" style="margin:0 0 6px">Controle dos apontadores: lendo…</p>
-      <div class="btns"><button class="btn" id="apontAtualizar" title="Lê de novo a base do Controle de Execução em Campo (apontadores). Precisa do login do Portal KZ neste navegador.">🔄 Atualizar do campo</button><a class="btn" id="apontLogin" href="https://kzplanejamentoecustos-boop.github.io/controle-de-atividades/?obra=wsf3" target="_blank" rel="noopener" hidden title="Abre o controle dos apontadores: entre com o login do Portal KZ e depois volte aqui e clique em Atualizar do campo">🔑 Entrar no Portal KZ</a></div>
     </div>
     <div class="sec" id="painelProj" hidden>
       <h3>Status dos projetos</h3>
-      <p class="nota" id="projFonte"></p>
+      <p class="nota" id="projFonte" style="margin-top:0"></p>
       <div id="projResumo" style="margin-top:6px"></div>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" id="projSoLib">Mostrar só o que já está liberado para construção</label>
-      <details id="projDocsBox" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Documentos ligados ao 3D</summary><div id="projDocs" style="max-height:340px;overflow:auto;margin-top:6px"></div></details>
-      <div class="btns" style="margin-top:8px">
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="projSoLib">Mostrar só o que já está liberado para construção</label>
+      <details id="projDocsBox" style="margin-top:10px"><summary>Documentos ligados ao 3D</summary><div id="projDocs" style="max-height:340px;overflow:auto;margin-top:6px"></div></details>
+      <div class="btns" style="margin-top:10px">
         <button class="btn" id="projImportar" title="Lê a planilha de controle de projetos (abas RESUMO e E-clic). Fica guardada neste navegador.">📥 Importar planilha (.xlsx)</button>
         <button class="btn" id="projPadrao" title="Volta para a planilha embutida no 3D">Base embutida</button>
         <input type="file" id="projArq" accept=".xlsx,.xlsm" hidden>
@@ -188,39 +324,50 @@ textarea{min-height:64px;resize:vertical}
     </div>
     <div class="sec" id="painelCrono" hidden>
       <h3>Cronograma P6</h3>
-      <p class="nota" id="cronoFonte"></p>
-      <div class="seg" id="cronoModo" style="margin:6px 0 8px">
+      <p class="nota" id="cronoFonte" style="margin-top:0"></p>
+      <div class="seg" id="cronoModo" style="margin:6px 0 10px">
         <button data-c="plan" class="on">Planejado</button>
         <button data-c="real">Realizado</button>
       </div>
-      <div class="linha-opc" style="margin-top:0"><button class="btn" id="cronoPlay" title="Animar semana a semana">▶</button><input type="date" id="cronoData" style="flex:1"></div>
-      <input type="range" id="cronoSlider" min="0" max="100" value="0" style="width:100%;margin:8px 0 2px;padding:0">
+      <div class="linha-opc" style="margin-top:0"><button class="btn pri" id="cronoPlay" title="Animar semana a semana">▶</button><input type="date" id="cronoData" style="flex:1"></div>
+      <input type="range" id="cronoSlider" min="0" max="100" value="0" style="width:100%;margin:10px 0 2px;padding:0">
       <div class="nota" id="cronoFaixa"></div>
       <label class="chk" style="margin-top:6px"><input type="checkbox" id="cronoSoExec">Mostrar só o que já foi executado até a data</label>
       <div id="cronoKpis" style="margin-top:8px"></div>
-      <div class="btns" style="margin-top:8px">
+      <div class="btns" style="margin-top:10px">
         <button class="btn" id="cronoImportar">Importar .xer</button>
         <button class="btn" id="cronoHoje">Data dos dados</button>
         <input type="file" id="cronoArq" accept=".xer" hidden>
       </div>
-      <label class="f">Baixar a simulação em vídeo</label>
+      <label class="f">Simulação em vídeo</label>
       <label class="chk" title="A câmera segue um roteiro fixo: abre com a vista geral, aproxima, percorre a obra no sentido em que ela avança no cronograma previsto e fecha com a vista geral. O roteiro depende do botão ligado no cabeçalho: Fundação, Canteiro ou nenhum (obra completa). Desmarcado, grava da posição atual da câmera."><input type="checkbox" id="videoCamera" checked>🎥 Câmera com roteiro <span class="nota" id="videoFoco"></span></label>
-      <div class="btns">
+      <div class="btns" style="margin-top:4px">
         <button class="btn" id="videoPlan" title="Animação semana a semana pelo cronograma P6">🎬 Previsto</button>
         <button class="btn" id="videoReal" title="Animação semana a semana pelo realizado: P6 real + registros de campo">🎬 Realizado</button>
         <button class="btn pri" id="videoComp" title="Tela dividida: previsto à esquerda, realizado à direita, na mesma data">🎬 Previsto × Realizado</button>
       </div>
-      <label class="f">Programação (relatório com imagens + Excel)</label>
+      <label class="f">Programação (relatório + Excel)</label>
       <div class="linha-opc" style="margin-top:0"><span>Início (segunda)</span><input type="date" id="progIni" style="flex:1"></div>
-      <div class="btns">
+      <div class="btns" style="margin-top:8px">
         <button class="btn" id="progSemanal" title="Programação semanal: o que o P6 prevê executar na semana que começa na data acima, mais o que está atrasado pelo campo. Abre o relatório (imprimir / salvar PDF) e o Excel.">📋 Semanal</button>
         <button class="btn pri" id="progSix" title="Six Week: as próximas 6 semanas a partir da data acima, cada semana com uma cor, mais o que está atrasado pelo campo. Abre o relatório (imprimir / salvar PDF) e o Excel.">📋 Six Week</button>
       </div>
     </div>
+    <div class="sec" id="painelApont">
+      <h3>Avanço de campo</h3>
+      <p class="nota" id="apontInfo" style="margin:0 0 8px">Controle dos apontadores: lendo…</p>
+      <div class="btns"><button class="btn" id="apontAtualizar" title="Lê de novo a base do Controle de Execução em Campo (apontadores). Precisa do login do Portal KZ neste navegador.">🔄 Atualizar do campo</button><a class="btn" id="apontLogin" href="https://kzplanejamentoecustos-boop.github.io/controle-de-atividades/?obra=wsf3" target="_blank" rel="noopener" hidden title="Abre o controle dos apontadores: entre com o login do Portal KZ e depois volte aqui e clique em Atualizar do campo">🔑 Entrar no Portal KZ</a></div>
+    </div>
+    </div>
+    <div class="aba" data-aba="camadas" hidden>
+    <div class="gtit"><h2>Camadas</h2><span>o que aparece no 3D</span></div>
     <div class="sec">
-      <h3>Camadas</h3>
+      <h3>Elementos</h3>
       <div id="camadas"></div>
-      <label class="chk" style="margin-top:6px"><input type="checkbox" id="lajeTransp">Laje transparente (ver fundação)</label>
+    </div>
+    <div class="sec">
+      <h3>Visualização</h3>
+      <label class="chk"><input type="checkbox" id="lajeTransp">Laje transparente (ver fundação)</label>
       <label class="chk" title="Mostra o nome (código) dos elementos visíveis na tela — estacas, capitéis, vigas, pré-lajes, blocos, prédios do canteiro… Aproxime a câmera para ver mais nomes; quando os nomes se sobrepõem, aparece só o do elemento mais próximo."><input type="checkbox" id="mostrarNomes">🏷 Mostrar nome dos elementos</label>
       <div class="linha-opc" id="nomesFiltro" style="display:none"><span>Nomes de</span>
         <select id="nomesTipo"><option value="">Todos</option><option value="estaca">Estacas</option><option value="bloco">Blocos</option><option value="capitel,viga,pm,cml">Superestrutura (capitéis, vigas, pré-lajes, CML)</option><option value="canteiro,edif,torre,estante,rtg">Canteiro, prédios e equipamentos</option></select>
@@ -230,35 +377,49 @@ textarea{min-height:64px;resize:vertical}
         <select id="mare"><option value="0.20">Maré mín. (EL +0,20)</option><option value="2.40">Maré máx. (EL +2,40)</option><option value="">Oculto</option></select>
       </div>
     </div>
+    </div>
+    <div class="aba" data-aba="dados" hidden>
+    <div class="gtit"><h2>Dados</h2><span>controle e cópias</span></div>
     <div class="sec">
       <h3>Dados de controle</h3>
-      <p class="nota">Status e avanço são preenchidos por você no painel de cada elemento e ficam salvos neste navegador. Para compartilhar com o time, use <b>Salvar / Carregar</b> no cabeçalho (nuvem). Exportar/importar JSON serve como cópia de segurança.</p>
+      <p class="nota" style="margin-top:0">Status e avanço são preenchidos por você no painel de cada elemento e ficam salvos neste navegador. Para compartilhar com o time, use <b>Salvar / Carregar</b> no cabeçalho (nuvem). Exportar/importar JSON serve como cópia de segurança.</p>
       <div class="btns">
         <button class="btn" id="exportar">Exportar JSON</button>
         <button class="btn" id="importar">Importar JSON</button>
         <input type="file" id="arqImport" accept=".json,application/json" hidden>
       </div>
     </div>
-    <div class="sec nota">
-      <span class="tag ext">Extraído</span> lido do DXF ·
-      <span class="tag int">Interpretação</span> deduzido do desenho ·
-      <span class="tag dec">Ilustrativo</span> valor adotado só para a visualização (não consta no desenho).
+    <div class="sec">
+      <h3>Origem das informações</h3>
+      <p class="nota" style="margin:0"><span class="tag ext" style="margin:0 4px 0 0">Extraído</span> lido do desenho ou da planilha<br>
+      <span class="tag int" style="margin:0 4px 0 0">Interpretação</span> deduzido do desenho<br>
+      <span class="tag dec" style="margin:0 4px 0 0">Ilustrativo</span> valor adotado só para a visualização (não consta no desenho)</p>
+    </div>
+    </div>
     </div>
   </aside>
 
   <div id="cena">
     <div id="carregando">Carregando modelo 3D…</div>
     <div id="tooltip"></div>
-    <div id="bussola" title="Norte (seta do desenho)">
+    <div id="chipModo" class="vidro"><i><svg class="ic"><use href="#i-tipo"/></svg></i><span>Colorido por <b id="chipModoT">tipo</b></span></div>
+    <div id="bussola" class="vidro" title="Norte (seta do desenho)">
       <svg viewBox="-20 -20 40 40" id="seta"><polygon points="0,-17 6,4 0,0 -6,4" fill="#b91c1c"/><polygon points="0,17 6,4 0,0 -6,4" fill="#94a3b8"/><text x="0" y="-6" font-size="0" fill="#fff">N</text></svg>
     </div>
-    <div id="legenda"></div>
-    <div id="ajuda">Arrastar: girar · Botão direito: mover · Roda: zoom · Clique: detalhes</div>
+    <div id="ferrCena" class="vidro">
+      <button class="fbtn on" id="vista3d" title="Vista 3D"><svg class="ic"><use href="#i-cubo"/></svg></button>
+      <button class="fbtn" id="vistaPlanta" title="Vista em planta (de cima)"><svg class="ic"><use href="#i-planta"/></svg></button>
+      <div class="fsep"></div>
+      <button class="fbtn" id="recentrar" title="Voltar à vista inicial"><svg class="ic"><use href="#i-alvo"/></svg></button>
+    </div>
+    <div id="fontesCena"></div>
+    <div id="legenda" class="vidro"></div>
+    <div id="ajuda" class="vidro">Arrastar: girar · Botão direito: mover · Roda: zoom · Clique: detalhes</div>
   </div>
 
   <aside id="dir">
     <div id="resumoGeral">   <!-- visível quando nada está selecionado -->
-      <p class="nota" style="margin:12px 14px 0">Clique em um elemento do modelo para ver as informações dele e registrar o controle.</p>
+      <div class="dica"><svg class="ic"><use href="#i-info"/></svg><span>Clique em um elemento do modelo para ver as informações dele, os projetos, o cronograma e registrar o controle.</span></div>
       <div class="sec">
         <h3>Resumo do layout</h3>
         <div class="kpis" id="kpis"></div>
@@ -266,7 +427,7 @@ textarea{min-height:64px;resize:vertical}
       <div class="sec">
         <h3>Laje estaqueada · Segmentos 01 a 04</h3>
         <div id="fundResumo"></div>
-        <p class="nota">Barra: <span style="color:var(--ok)">■</span> concluído · <span style="color:var(--wip)">■</span> em andamento · <span style="color:var(--stop)">■</span> paralisado</p>
+        <p class="nota" style="margin-bottom:0">Barra: <span style="color:var(--ok)">■</span> concluído · <span style="color:var(--wip)">■</span> em andamento · <span style="color:var(--stop)">■</span> paralisado</p>
       </div>
       <div class="sec">
         <h3>Quadras de contêineres</h3>
@@ -276,6 +437,34 @@ textarea{min-height:64px;resize:vertical}
     <div id="painelSel" hidden></div>   <!-- elemento selecionado -->
   </aside>
 </div>
+<script>
+// abas do painel esquerdo (trilho de ícones) e etiqueta do modo de cor sobre o 3D
+(function () {
+  var q = function (s) { return document.querySelectorAll(s); }, gav = document.getElementById('gaveta');
+  q('.rail [data-aba]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (b.classList.contains('on') && !gav.hidden) { gav.hidden = true; b.classList.remove('on'); return; }
+      q('.rail [data-aba]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      q('#gaveta .aba').forEach(function (a) { a.hidden = a.getAttribute('data-aba') !== b.getAttribute('data-aba'); });
+      gav.hidden = false;
+    });
+  });
+  document.getElementById('recolherGaveta').addEventListener('click', function () {
+    gav.hidden = !gav.hidden;
+    var ativa = document.querySelector('#gaveta .aba:not([hidden])');
+    q('.rail [data-aba]').forEach(function (x) { x.classList.toggle('on', !gav.hidden && ativa && x.getAttribute('data-aba') === ativa.getAttribute('data-aba')); });
+  });
+  var NOMES = { tipo: 'tipo', quadra: 'quadra', status: 'status do controle', crono: 'cronograma P6', proj: 'status dos projetos' };
+  q('#modoCor button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = b.getAttribute('data-m');
+      document.getElementById('chipModoT').textContent = NOMES[m] || m;
+      document.querySelector('#chipModo use').setAttribute('href', '#i-' + m);
+      if (gav.hidden || document.querySelector('#gaveta .aba[data-aba="analise"]').hidden) document.querySelector('.rail [data-aba="analise"]').click();
+    });
+  });
+})();
+</script>
 <div id="toast"></div>
 <div id="modal" hidden><div class="mcx" role="dialog" aria-modal="true" aria-labelledby="modalTit">
   <div class="mt" id="modalTit"></div>
@@ -1762,7 +1951,7 @@ function htmlProjElem(id) {
   const o = objetos.get(id), ds = docsDe(o); if (!ds.length) return '';
   const c = catElem(o), cor = h => '#' + h.toString(16).padStart(6, '0');
   return `<div class="sec"><h3>Projetos</h3><p class="nota" style="margin:0 0 6px"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cor(CAT_PROJ[c][0])};margin-right:6px"></i><b>${esc(CAT_PROJ[c][1])}</b> (o pior status entre os desenhos abaixo)</p>
-    <table>${ds.map(d => { const x = PROJ.docs?.[d], k = catDoc(x); return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${cor((CAT_PROJ[k] || [0xcbd5e1])[0])};margin-right:4px"></i>${esc(d.replace('WS-F3-CON-ENG-', ''))}</td><td>${esc(x?.t || '')}<br><span class="nota">${esc(notaDoc(x))}</span></td></tr>`; }).join('')}</table>
+    <div class="docs">${ds.map(d => { const x = PROJ.docs?.[d], k = catDoc(x); return `<div class="doc"><div class="dc"><i style="background:${cor((CAT_PROJ[k] || [0xcbd5e1])[0])}"></i>${esc(d.replace('WS-F3-CON-ENG-', ''))}</div><div class="dt">${esc((x?.t || '').replace(/^PROJETO EXECUTIVO\s*[-–]\s*/i, ''))}</div><div class="nota">${esc(notaDoc(x))}</div></div>`; }).join('')}</div>
     <p class="nota">Fonte: ${esc(PROJ.fonte || '—')}${PROJ.corte ? ' · data de corte ' + new Date(PROJ.corte + 'T12:00').toLocaleDateString('pt-BR') : ''} [Extraído]. Ligação peça → desenho: ${T.int}</p></div>`;
 }
 function painelProj() {
@@ -1778,7 +1967,7 @@ function painelProj() {
   $('#projResumo').innerHTML = `<table class="tb" style="width:100%;font-size:12px;border-collapse:collapse"><tr><th style="text-align:left">Elementos</th>${cats.map(c => `<th title="${esc(CAT_PROJ[c][1])}"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cor(CAT_PROJ[c][0])}"></i></th>`).join('')}</tr>`
     + [...fam].map(([f, v]) => `<tr><td>${esc(f)}</td>${cats.map(c => `<td style="text-align:right">${v[c] || ''}</td>`).join('')}</tr>`).join('') + '</table>';
   const linhas = [...usados].map(([d, n]) => [d, n, PROJ.docs?.[d]]).sort((a, b) => ORDEM_PROJ.indexOf(catDoc(a[2])) - ORDEM_PROJ.indexOf(catDoc(b[2])) || a[0].localeCompare(b[0]));
-  $('#projDocs').innerHTML = `<table style="width:100%;font-size:11px;border-collapse:collapse">${linhas.map(([d, n, x]) => { const k = catDoc(x); return `<tr style="border-top:1px solid #e2e8f0"><td style="white-space:nowrap;vertical-align:top"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${cor((CAT_PROJ[k] || [0xcbd5e1])[0])};margin-right:4px"></i>${esc(d.replace('WS-F3-CON-ENG-', ''))}</td><td>${esc((x?.t || '').replace(/^PROJETO EXECUTIVO\s*[-–]\s*/i, ''))}<br><span class="nota">${esc(notaDoc(x))} · ${n} elemento(s)</span></td></tr>`; }).join('')}</table>`;
+  $('#projDocs').innerHTML = `<div class="docs">${linhas.map(([d, n, x]) => { const k = catDoc(x); return `<div class="doc"><div class="dc"><i style="background:${cor((CAT_PROJ[k] || [0xcbd5e1])[0])}"></i>${esc(d.replace('WS-F3-CON-ENG-', ''))}<span>${n} elem.</span></div><div class="dt">${esc((x?.t || '').replace(/^PROJETO EXECUTIVO\s*[-–]\s*/i, ''))}</div><div class="nota">${esc(notaDoc(x))}</div></div>`; }).join('')}</div>`;
 }
 async function lerPlanilhaProjetos(arq) {
   const XL = await import(XLSX_URL), wb = XL.read(await arq.arrayBuffer(), { cellDates: true });
@@ -1892,6 +2081,14 @@ function aplicarCores() {
   if (modoCor === 'crono') kpisCrono();
   aplicarVisCrono();
   aplicarVisProj();
+  atualizarFontes();
+}
+function atualizarFontes() {   // faixa no alto da cena: de onde vêm o cronograma e o status dos projetos
+  const f = $('#fontesCena'); if (!f) return;
+  const d = v => v ? new Date(String(v).slice(0, 10) + 'T12:00').toLocaleDateString('pt-BR') : '—';
+  const rev = (PROJ.fonte || '').replace(/^CONTROLE DE PROJETOS EXE\s*/i, '').replace(/\.xls[xm]?$/i, '');
+  f.innerHTML = `<span class="vidro"><i style="background:#2f86de"></i>Cronograma P6 · dados de ${d(CRONO.dataDados)}</span>`
+    + (PROJ.docs ? `<span class="vidro"><i style="background:#22a05a"></i>Projetos ${esc(rev)}${PROJ.corte ? ' · corte ' + d(PROJ.corte) : ''}</span>` : '');
 }
 function pintarProj(o) {   // canteiro e central: materiais próprios (guardam a cor original em userData.cor0)
   (o.g3d || { traverse: f => o.meshes.forEach(f) }).traverse(m => { const mt = m.isMesh && m.material; if (!mt || !mt.color || Array.isArray(mt)) return;
@@ -2037,8 +2234,8 @@ function selecionar(id, voar = false) {
   const irmaos = o.grupo && o.linha ? [...objetos.values()].filter(x => x.grupo === o.grupo && x.linha === o.linha) : [];
   const irmaosCol = o.grupo === 'malha' ? [...objetos.values()].filter(x => x.grupo === 'malha' && x.coluna === o.coluna) : [];   // quadrados do mesmo eixo
   dir.innerHTML = `<div class="sec inf">
-      <div class="btns" style="justify-content:space-between;align-items:center"><h2>${esc(o.nome)}</h2><button class="btn" id="fechar">✕</button></div>
-      <div class="sub">${esc(id)}</div>
+      <div class="cab"><div class="btns" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><h2>${esc(o.nome)}</h2><button class="btn" id="fechar" title="Fechar">✕</button></div>
+      <div class="sub">${esc(id)}</div></div>
       <table>${o.info().map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table>
     </div>
     ${htmlProjElem(id)}
