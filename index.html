@@ -1769,6 +1769,7 @@ function mapearCrono() {
   }
   cronoLig = usadas.size;
 }
+const PECA_APONT = new Set(['estaca', 'bloco', 'pm', 'cml']);   // tipos do 3D que o controle de campo registra peça por peça
 function estadoCrono(id, D, modo) {
   const ap = modo === 'real' && !semCampo ? apont.get(id) : null;
   if (ap && ap.etapas3d) {   // estaca com registro dos apontadores: etapas reais do campo
@@ -1778,6 +1779,7 @@ function estadoCrono(id, D, modo) {
     return { feitos, fazendo, total: ap.etapas3d.length };
   }
   const ps = porElem.get(id); if (!ps) return null;
+  if (modo === 'real' && !semCampo && apont.size && PECA_APONT.has(objetos.get(id)?.tipo) && !ap) return { feitos: new Set(), fazendo: new Set(), total: 1 };   // peça que os apontadores controlam um a um, sem registro: não iniciada (a data real do P6 é do grupo, não da peça)
   const feitos = new Set(), fazendo = new Set(), todas = new Set();
   for (const s of ps) {
     if (s.e === 'prova') continue;
@@ -2726,7 +2728,7 @@ const APONT = { sdk: 'https://www.gstatic.com/firebasejs/12.18.0', obra: 'wsf3',
 const CONCLUI_APONT = { 'estaca-metalica': 'arrasamento', 'estaca-raiz': 'arrasamento', bloco: 'concretagem2', 'viga-eixo': 'concretagem2', capitel: 'montagem', 'viga-transversal': 'montagem', 'viga-u': 'montagem', laje: 'montagem', cip: 'concretagem', pavimento: 'paver' };
 const ETAPA3D_APONT = {   // etapas dos apontadores -> etapas da estaca no 3D (legenda "última etapa concluída")
   'estaca-metalica': { cravacao: 'crav', escavacao: 'pino', armadura: 'arm', concretagem: 'conc', arrasamento: 'arras' },
-  'estaca-raiz': { perfuracao: 'crav', camisa: 'arm', concretagem: 'conc', arrasamento: 'arras' },
+  'estaca-raiz': { perfuracao: 'crav', pino: 'pino', camisa: 'arm', armadura: 'arm', concretagem: 'conc', arrasamento: 'arras' },
 };
 const tipoApont = t => /estaca met/i.test(t) ? 'estaca-metalica' : /estaca raiz/i.test(t) ? 'estaca-raiz' : /^bloco/i.test(t) ? 'bloco' : /viga do eixo/i.test(t) ? 'viga-eixo'
   : /capitel/i.test(t) ? 'capitel' : /viga transversal/i.test(t) ? 'viga-transversal' : /viga longitudinal/i.test(t) ? 'viga-u' : /pr[ée]-?laje|laje pr/i.test(t) ? 'laje'
