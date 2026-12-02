@@ -9,6 +9,8 @@ import json, os, datetime, pathlib
 from google.oauth2 import service_account
 from google.cloud import firestore
 
+if not os.environ.get("FIREBASE_SA", "").strip():
+    raise SystemExit("O segredo FIREBASE_SA não está cadastrado em Settings > Secrets and variables > Actions deste repositório.")
 info = json.loads(os.environ["FIREBASE_SA"])
 cred = service_account.Credentials.from_service_account_info(info)
 db = firestore.Client(project=info["project_id"], credentials=cred)
