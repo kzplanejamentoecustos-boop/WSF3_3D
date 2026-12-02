@@ -118,6 +118,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
 .linha-opc select{width:auto;flex:1;padding:5px 7px}
 .grp{margin-bottom:4px}
 .cgrp+.cgrp{margin-top:12px}
+.cgrp-t:empty{display:none}
 .cgrp-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin:0 0 4px 2px}
 .chave{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:9px;cursor:pointer}
 .chave:hover{background:#f3f6fa}
@@ -377,7 +378,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--navy)}
     <div class="sec">
       <h3>Elementos</h3>
       <div id="camadasResumo"></div>
-      <details id="camadasFino" style="margin-top:10px"><summary>Ajuste fino (camadas individuais)</summary><div id="camadas" style="margin-top:8px"></div></details>
+      <details id="camadasFino" style="margin-top:10px"><summary>Mais camadas (operação, edificações, satélite, rótulos…)</summary><div id="camadas" style="margin-top:8px"></div></details>
     </div>
     <div class="sec">
       <h3>Visualização</h3>
@@ -2197,18 +2198,13 @@ function sincronizarGrupos() {   // caixa do grupo: marcada / desmarcada / parci
   sincronizarChaves();
 }
 // chaves agrupadas (pedido de 02/12/2026: menos botões) — cada chave liga/desliga um conjunto das camadas individuais acima
-const CHAVES_CAMADAS = [
-  ['Obra', [['Fundação', 'estacas, estacas raiz e blocos', ['Estacas', 'Estacas raiz', 'Blocos (apoio/encontro)']],
-    ['Superestrutura', 'capitéis, vigas, pré-lajes e concreto moldado', ['Capitéis', 'Vigas transversais', 'Vigas U/J', 'Pré-lajes', 'Concreto moldado 1ª fase', 'Concreto moldado 2ª fase']],
-    ['Laje estaqueada', 'placa acabada', ['Laje estaqueada']],
-    ['Pátio e aterro', 'pátio, aterro executado e enrocamento', ['Pátio em aterro', 'Aterro executado (cronograma)', 'Enrocamento']],
-    ['Edificações', 'subestação, apoio, oficina…', ['Edificações']],
-    ['Canteiro de obras', 'provisório', ['Canteiro de obras']],
-    ['Referências', 'eixos, pontos A–M e malha do aterro', ['Eixos estruturais', 'Pontos A–M', 'Malha do aterro']]]],
-  ['Terminal pronto', [['Operação', 'contêineres, RTGs, reefers, postes e faixas', ['Contêineres', 'RTGs', 'Estantes reefer', 'Torres de iluminação', 'Faixas entre quadras']]]],
-  ['Contexto', [['Satélite e entorno 3D', 'imagem, prédios e relevo', ['Imagem de satélite', 'Entorno 3D (prédios e relevo)']],
-    ['Terminal existente e fundo do mar', '', ['Terminal existente', 'Fundo do mar']],
-    ['Rótulos', 'quadras, prédios e pontos', ['Rótulos']]]],
+const CHAVES_CAMADAS = [   // 02/12/2026: só as 6 chaves pedidas pelo usuário; o resto fica no ajuste fino
+  ['', [['Estacas', 'metálicas e raiz', ['Estacas', 'Estacas raiz']],
+    ['Capitéis e blocos', 'capitéis, blocos de fundação e encontro', ['Capitéis', 'Blocos (apoio/encontro)']],
+    ['Vigas', 'transversais, vigas U e concreto moldado 1ª fase', ['Vigas transversais', 'Vigas U/J', 'Concreto moldado 1ª fase']],
+    ['Lajes', 'pré-lajes, concreto moldado 2ª fase e laje acabada', ['Pré-lajes', 'Concreto moldado 2ª fase', 'Laje estaqueada']],
+    ['Aterro', 'pátio, aterro executado e enrocamento', ['Pátio em aterro', 'Aterro executado (cronograma)', 'Enrocamento']],
+    ['Canteiro', 'canteiro de obras e central de concreto', ['Canteiro de obras']]]],
 ];
 const CHAVES = CHAVES_CAMADAS.flatMap(([, fs]) => fs);
 $('#camadasResumo').innerHTML = CHAVES_CAMADAS.map(([tit, fs]) => `<div class="cgrp"><div class="cgrp-t">${tit}</div>${fs.map(f => { const k = CHAVES.indexOf(f), c = (LISTA_CAMADAS.find(l => l[0] === f[2][0]) || [0, 0x999999])[1];
