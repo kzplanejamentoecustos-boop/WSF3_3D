@@ -686,14 +686,12 @@ const TEXTURAS = (() => {
     aco: { map: tex(aco, 2, 4, true), bumpMap: tex(aco, 2, 4) },
   };
 })();
-const TEXTURAS_PISO = TEXTURAS.concreto;
-
 // ---------- pisos ----------
 const pisosLaje = [], pisosAterro = [];
 D.pisos.forEach(p => { const a = areaPoli(p.pts); if (a < 1000) return; (p.cor === 253 ? pisosAterro : pisosLaje).push({ ...p, area: a }); });
 function registrarPiso(id, nome, lista, cor, prof, camadaNome, fonte) {
   // polygonOffset: o piso do layout fica sempre "atrás" das células de capa/pavimento/aterro que coincidem com ele
-  const meshes = lista.map(p => { const mat = new THREE.MeshStandardMaterial({ color: cor, roughness: .95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4, map: TEXTURAS_PISO.map, bumpMap: TEXTURAS_PISO.bumpMap, bumpScale: .8 }); mat.userData.base = cor; const m = extrusao(p.pts, 0, prof, mat); m.castShadow = false; camada(camadaNome).add(m); return m; });
+  const meshes = lista.map(p => { const mat = new THREE.MeshStandardMaterial({ color: cor, roughness: .95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }); mat.userData.base = cor; const m = extrusao(p.pts, 0, prof, mat); m.castShadow = false; camada(camadaNome).add(m); return m; });
   const area = lista.reduce((s, p) => s + p.area, 0);
   registrar({ id, tipo: 'piso', nome, meshes, info: () => [
     ['Área (soma dos polígonos)', `${fmt(area)} m² ${T.ext}`],
