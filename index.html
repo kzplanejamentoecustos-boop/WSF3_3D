@@ -657,35 +657,6 @@ $('#mare').addEventListener('change', aplicarMare); aplicarMare();
   camada('Enrocamento').add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7a5230 })));
 }
 
-// texturas procedurais (sem arquivos externos): concreto (poros, manchas, juntas de forma) e aço (riscos verticais e oxidação leve).
-// A textura é clara (multiplica a cor do material), então as cores dos modos Tipo/Status/Cronograma/Projetos continuam valendo.
-const TEXTURAS = (() => {
-  let sem = 7; const rnd = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
-  const tela = (n, pintar) => { const c = document.createElement('canvas'); c.width = c.height = n; pintar(c.getContext('2d'), n); return c; };
-  const concreto = tela(512, (g, n) => {
-    g.fillStyle = '#e9e7e2'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 90; i++) { const x = rnd() * n, y = rnd() * n, r = 20 + rnd() * 90, v = 205 + rnd() * 45 | 0, gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(${v},${v - 2},${v - 6},.35)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }   // manchas
-    const d = g.getImageData(0, 0, n, n), a = d.data;
-    for (let i = 0; i < a.length; i += 4) { const k = (rnd() - .5) * 26; a[i] += k; a[i + 1] += k; a[i + 2] += k; }   // granulado
-    g.putImageData(d, 0, 0);
-    for (let i = 0; i < 1400; i++) { const x = rnd() * n, y = rnd() * n, r = .6 + rnd() * 1.6; g.fillStyle = `rgba(80,80,80,${.1 + rnd() * .2})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }   // poros
-    g.strokeStyle = 'rgba(90,90,90,.22)'; g.lineWidth = 1.5; for (const y of [n / 2, n]) { g.beginPath(); g.moveTo(0, y - 1); g.lineTo(n, y - 1); g.stroke(); }   // juntas de forma
-    g.strokeStyle = 'rgba(90,90,90,.12)'; g.beginPath(); g.moveTo(n - 1, 0); g.lineTo(n - 1, n); g.stroke();
-  });
-  const aco = tela(256, (g, n) => {
-    g.fillStyle = '#d9dde2'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < 900; i++) { const x = rnd() * n, y = rnd() * n, h = 8 + rnd() * 60, v = 170 + rnd() * 80 | 0; g.fillStyle = `rgba(${v},${v + 3},${v + 8},.25)`; g.fillRect(x, y, 1, h); }   // riscos de laminação
-    for (let i = 0; i < 26; i++) { const x = rnd() * n, y = rnd() * n, r = 6 + rnd() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(150,95,55,.22)'); gr.addColorStop(1, 'rgba(150,95,55,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }   // oxidação leve
-  });
-  const tex = (cv, rx, ry, cor) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); if (cor) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  return {
-    concreto: { map: tex(concreto, .22, .22, true), bumpMap: tex(concreto, .22, .22) },   // extrusões: UV em metros → ~4,5 m por repetição
-    concretoCil: { map: tex(concreto, 1, 3, true), bumpMap: tex(concreto, 1, 3) },
-    aco: { map: tex(aco, 2, 4, true), bumpMap: tex(aco, 2, 4) },
-  };
-})();
 // ---------- pisos ----------
 const pisosLaje = [], pisosAterro = [];
 D.pisos.forEach(p => { const a = areaPoli(p.pts); if (a < 1000) return; (p.cor === 253 ? pisosAterro : pisosLaje).push({ ...p, area: a }); });
@@ -856,11 +827,7 @@ const GRUPOS_F = [['e1219', 'Estacas Ø1219'], ['e1016', 'Estacas Ø1016'], ['ra
 const NOME_GRUPO = { ...Object.fromEntries(GRUPOS_F), malha: 'Quadrados' };
 const linhaDe = eixo => String(eixo).split(/[-\s/]/)[0];
 const DOCS = F.documentos;
-function matF(c, tipo = 'concreto') {
-  const t = TEXTURAS[tipo] || TEXTURAS.concreto, aco = tipo === 'aco';
-  const m = new THREE.MeshStandardMaterial({ color: c, roughness: aco ? .55 : .88, metalness: aco ? .22 : .02, map: t.map, bumpMap: t.bumpMap, bumpScale: aco ? .6 : 1.4 });
-  m.userData.base = c; return m;
-}
+function matF(c) { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .7, metalness: .2 }); m.userData.base = c; return m; }
 const geoCil = {};
 const cil = d => geoCil[d] || (geoCil[d] = new THREE.CylinderGeometry(d / 2, d / 2, 1, 20));
 const NOTA_ESTACA = `Ponta e comprimento não constam nos desenhos recebidos. O modelo desenha a estaca até ${fmtEL(NV.estacaDesenhadaAte)}, onde o corte A-A a interrompe`;
@@ -873,8 +840,8 @@ X.estacas.forEach(e => {
   // cotas por estaca (etapa 2): pranchas de armadura das estacas
   const arr = e.arr, peC = e.peCamisa, pe = e.pe;
   const dPino = tipo === 'raiz' ? 0.35 : tipo === '1219' ? 1.10 : 0.90;
-  const mC = new THREE.Mesh(cil(e.d), matF(COR_F[grupo], tipo === 'raiz' ? 'concretoCil' : 'aco')); mC.scale.y = arr - peC; mC.position.copy(V(x, y, yEL((arr + peC) / 2)));
-  const mP = new THREE.Mesh(cil(dPino), matF(tipo === 'raiz' ? 0x6b5b4b : 0x8a8f95, 'concretoCil')); mP.scale.y = peC - pe; mP.position.copy(V(x, y, yEL((peC + pe) / 2)));
+  const mC = new THREE.Mesh(cil(e.d), matF(COR_F[grupo])); mC.scale.y = arr - peC; mC.position.copy(V(x, y, yEL((arr + peC) / 2)));
+  const mP = new THREE.Mesh(cil(dPino), matF(tipo === 'raiz' ? 0x6b5b4b : 0x8a8f95)); mP.scale.y = peC - pe; mP.position.copy(V(x, y, yEL((peC + pe) / 2)));
   ms.push(mC, mP); camada(tipo === 'raiz' ? 'Estacas raiz' : 'Estacas').add(mC, mP);
   ms.forEach(m => m.castShadow = true);
   const nomePe = tipo === 'raiz' ? 'Pé da estaca' : 'Pé do pino';
@@ -920,8 +887,8 @@ B.estacas.forEach(e => {
   const k = COTAS_B[e.seg][tipo](linha);
   const dPino = tipo === 'raiz' ? 0.35 : tipo === '1219' ? 1.10 : 0.90;
   const corC = tipo === 'raiz' ? COR_F.raiz : tipo === '1219' ? 0x7d8794 : COR_F.e1016;
-  const mC = new THREE.Mesh(cil(e.d), matF(corC, tipo === 'raiz' ? 'concretoCil' : 'aco')); mC.scale.y = k.arr - k.peC; mC.position.copy(V(x, y, yEL((k.arr + k.peC) / 2)));
-  const mP = new THREE.Mesh(cil(dPino), matF(tipo === 'raiz' ? 0x6b5b4b : 0x8a8f95, 'concretoCil')); mP.scale.y = k.peC - k.pe; mP.position.copy(V(x, y, yEL((k.peC + k.pe) / 2)));
+  const mC = new THREE.Mesh(cil(e.d), matF(corC)); mC.scale.y = k.arr - k.peC; mC.position.copy(V(x, y, yEL((k.arr + k.peC) / 2)));
+  const mP = new THREE.Mesh(cil(dPino), matF(tipo === 'raiz' ? 0x6b5b4b : 0x8a8f95)); mP.scale.y = k.peC - k.pe; mP.position.copy(V(x, y, yEL((k.peC + k.pe) / 2)));
   camada(tipo === 'raiz' ? 'Estacas raiz' : 'Estacas').add(mC, mP);
   registrar({ id: e.id, tipo: 'estaca', grupo: 'estB', linha, nome: `Estaca ${e.eixo} · ${tipo === 'raiz' ? 'raiz Ø410' : 'Ø' + tipo} (básico)`, meshes: [mC, mP], info: () => [
     ['Origem', `<b>Projeto básico</b> — Segmento ${e.seg} ${T.ext}`],
