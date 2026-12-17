@@ -568,8 +568,16 @@ const statusDe = id => apont.has(id) ? (stApont(apont.get(id), new Date()) || 'n
 // registro de campo no cronograma: o status salvo vale a partir da "data da última verificação" (sem data: a partir de quando foi salvo)
 const dataCampo = c => c.data ? new Date(c.data + 'T00:00') : c.atualizado ? new Date(c.atualizado) : null;
 let semCampo = false;   // vídeo comparativo: a metade "previsto" mostra só o P6, sem registros de campo
+let projecao = 0;   // vídeo comparativo: depois desta data (ms) o realizado continua pela TENDÊNCIA (replanejamento do P6) — projeção
+const emProjecao = D => projecao && cronoModo === 'real' && !semCampo && D && +D > projecao;
 function campo(id, D) {
   if (semCampo) return null;
+  if (emProjecao(D)) {   // projeção: vale o registro até o corte; se a tendência já conclui a peça na data D, conta como concluída
+    const p0 = projecao; projecao = 0; let fc;
+    try { fc = campo(id, D); if (fc && fc !== 'ok') { projecao = p0; const s = estadoCrono(id, D, 'real'); if (s && s.total && s.feitos.size >= s.total) fc = 'ok'; } }
+    finally { projecao = p0; }
+    return fc;
+  }
   if (apont.has(id)) return stApont(apont.get(id), D);
   if (manualBloqueado(id)) return null;
   const c = controle[id]; if (!c || !c.status || c.status === 'nao') return null;
@@ -1109,6 +1117,7 @@ let fimCanteiro = null;   // fim da desmobilização do canteiro (P6): só depoi
 // saída efetiva do canteiro: no previsto, a do P6; no realizado, a última desmobilização registrada em campo ("<id>#desm"), se todas tiverem registro
 function fimCanteiroAtual() {
   if (cronoModo !== 'real' || semCampo) return fimCanteiro;
+  if (emProjecao(cronoD)) return fimCanteiro;   // projeção do comparativo: saída do canteiro pela tendência
   let m = 0;
   for (const o of objetos.values()) if (o.tipo === 'canteiro') { const c = controle[o.id + '#desm']; const d = c && c.status === 'ok' ? dataCampo(c) : null; if (!d) return null; m = Math.max(m, +d); }
   return m ? new Date(m) : null;
@@ -1659,14 +1668,18 @@ const iniModo = (s, m) => m === 'real' ? s.as : m === 'lb' ? (s.bs || s.ps) : s.
 const fimModo = (s, m) => m === 'real' ? (s.ae || (s.p >= 100 ? s.pe : null)) : m === 'lb' ? (s.be || s.pe) : s.pe;
 const NOME_MODO = { lb: 'linha de base', plan: 'tendência', real: 'realizado' };
 function fracCrono(id) { return fracLista(porElem.get(id)); }
+function frac1(p, modo, D) {
+  const ini = iniModo(p, modo), fim = fimModo(p, modo);
+  if (fim && fim <= D) return 1;
+  if (ini && ini <= D) return Math.max(0, Math.min(1, fim ? (D - ini) / (fim - ini) : (p.p || 0) / 100));
+  return 0;
+}
 function fracLista(ps) {
   if (!ps || !ps.length) return 0;
+  const proj = cronoModo === 'real' && emProjecao(cronoD), corte = proj ? new Date(projecao) : null;
   let s = 0;
-  for (const p of ps) {
-    const ini = iniModo(p, cronoModo), fim = fimModo(p, cronoModo);
-    if (fim && fim <= cronoD) s += 1;
-    else if (ini && ini <= cronoD) s += Math.max(0, Math.min(1, fim ? (cronoD - ini) / (fim - ini) : (p.p || 0) / 100));
-  }
+  for (const p of ps) s += !proj ? frac1(p, cronoModo, cronoD)   // projeção: o realizado no corte ou, se a tendência termina depois dele, o que ela prevê na data
+    : Math.max(frac1(p, 'real', corte), (([i, f]) => !f ? 0 : f <= cronoD ? 1 : i && i <= cronoD ? (cronoD - i) / (f - i) : 0)(datasProjecao(p, +corte)));
   return s / ps.length;
 }
 
@@ -1781,7 +1794,31 @@ function mapearCrono() {
   cronoLig = usadas.size;
 }
 const PECA_APONT = new Set(['estaca', 'bloco', 'pm', 'cml']);   // tipos do 3D que o controle de campo registra peça por peça
+function datasProjecao(s, p0) {   // [início, fim] da atividade na projeção (tendência; atrasada = empurrada para o corte)
+  const ini = iniModo(s, 'plan'), fim = fimModo(s, 'plan'); if (!fim) return [null, null];
+  if (+fim > p0) return [ini, fim];
+  const dur = ini ? Math.max(DIA, fim - ini) : DIA; return [new Date(p0), new Date(p0 + dur)];
+}
+function estadoProjecao(id, D) {
+  const p0 = projecao; projecao = 0; let r;
+  try { r = estadoCrono(id, new Date(p0), 'real'); } finally { projecao = p0; }   // o que já estava feito no corte
+  const ps = porElem.get(id); if (!ps) return r;
+  // da tendência: datas dela; o que ela terminava antes do corte e não foi realizado recomeça no corte, com a mesma duração [Interpretação]
+  const feitos = new Set(), fazendo = new Set(), todas = new Set();
+  for (const s of ps) {
+    if (s.e === 'prova') continue; todas.add(s.e);
+    const [ini, fim] = datasProjecao(s, p0); if (!fim) continue;
+    if (fim <= D) feitos.add(s.e); else if (ini && ini <= D) fazendo.add(s.e);
+  }
+  for (const e of feitos) fazendo.delete(e);
+  const pl = { feitos, fazendo, total: todas.size };
+  if (!r) return pl;
+  if (apont.get(id)?.etapas3d) { const fr = x => x.feitos.size / (x.total || 1) + (x.fazendo.size ? .01 : 0); return fr(pl) > fr(r) ? pl : r; }   // etapas do campo × atividades do P6: fica o mais avançado
+  const f = new Set([...r.feitos, ...pl.feitos]);
+  return { feitos: f, fazendo: new Set([...r.fazendo, ...pl.fazendo].filter(e => !f.has(e))), total: Math.max(r.total, pl.total) };
+}
 function estadoCrono(id, D, modo) {
+  if (modo === 'real' && emProjecao(D)) return estadoProjecao(id, D);
   const ap = modo === 'real' && !semCampo ? apont.get(id) : null;
   if (ap && ap.etapas3d) {   // estaca com registro dos apontadores: etapas reais do campo
     const feitos = new Set(), fazendo = new Set();
@@ -3201,8 +3238,10 @@ function molduraComparativo(g, W, H, HD, d, kp, kr, f) {
   g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '700 30px Segoe UI, Arial'; g.fillText(`TECON Salvador · ${baseComp === 'lb' ? 'Linha de base' : 'Tendência'} × Realizado`, 28, 32);
   g.font = '19px Segoe UI, Arial'; g.globalAlpha = .85; g.fillText('mesma data, mesma vista: o que o cronograma previa e o que foi executado', 28, 66); g.globalAlpha = 1;
   g.textAlign = 'right'; g.font = '700 40px Segoe UI, Arial'; g.fillText(d.toLocaleDateString('pt-BR'), W - 28, HD / 2);
-  for (const [x, tit, cor, k, ref] of [[0, baseComp === 'lb' ? 'LINHA DE BASE — cronograma aprovado' : 'TENDÊNCIA — cronograma P6', '#2f80c4', kp, null], [W / 2, rotuloRealizado(), '#16a34a', kr, kp]]) {
-    g.fillStyle = cor; g.beginPath(); g.roundRect(x + 18, HD + 16, 430, 40, 8); g.fill();
+  const proj = projecao && +d > projecao, titReal = proj ? `REALIZADO até ${new Date(projecao).toLocaleDateString('pt-BR')} + PROJEÇÃO (tendência)` : rotuloRealizado();
+  for (const [x, tit, cor, k, ref] of [[0, baseComp === 'lb' ? 'LINHA DE BASE — cronograma aprovado' : 'TENDÊNCIA — cronograma P6', '#2f80c4', kp, null], [W / 2, titReal, proj ? '#b7791f' : '#16a34a', kr, kp]]) {
+    g.font = '700 19px Segoe UI, Arial'; const lw = Math.max(430, g.measureText(tit).width + 30);
+    g.fillStyle = cor; g.beginPath(); g.roundRect(x + 18, HD + 16, lw, 40, 8); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '700 19px Segoe UI, Arial'; g.fillText(tit, x + 32, HD + 36);
     const bw = 400, lh = 34, by = H - 22 - LIN.length * lh - 18;
     g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.roundRect(x + 18, by, bw, LIN.length * lh + 18, 10); g.fill();
@@ -3213,7 +3252,9 @@ function molduraComparativo(g, W, H, HD, d, kp, kr, f) {
     });
   }
   g.fillStyle = '#fff'; g.fillRect(W / 2 - 2, HD, 4, H - HD);
-  g.fillStyle = 'rgba(30,58,95,.35)'; g.fillRect(0, H - 8, W, 8); g.fillStyle = '#16a34a'; g.fillRect(0, H - 8, W * f, 8);
+  g.fillStyle = 'rgba(30,58,95,.35)'; g.fillRect(0, H - 8, W, 8);
+  const fc = projecao && cronoMin ? Math.min(f, (projecao - cronoMin) / Math.max(1, (d - cronoMin) / Math.max(f, 1e-9))) : f;   // verde até o corte, âmbar na projeção
+  g.fillStyle = '#16a34a'; g.fillRect(0, H - 8, W * fc, 8); if (f > fc) { g.fillStyle = '#d69e2e'; g.fillRect(W * fc, H - 8, W * (f - fc), 8); }
 }
 let rotuloRealizado = () => 'REALIZADO — P6 real + registros de campo';
 let baseComp = 'plan';
@@ -3233,9 +3274,12 @@ async function gravarComparativo(baixar = true) {
   });
   tamFixo = [W / 2, H - HD]; redimensionar();
   const cam = $('#videoCamera').checked ? criarCameraVideo(focoVideo(), 1.4) : null;
-  // com registros de campo até uma data de status anterior ao fim do cronograma, o comparativo termina nela (o realizado depois disso ainda não existe)
+  // realizado (P6 real + campo) até hoje; dali até o fim do cronograma, a metade direita continua pela tendência (replanejamento) — projeção
+  // (pedido de 17/12/2026: antes o comparativo parava no último registro de campo)
   const base = cronoModo === 'lb' ? 'lb' : 'plan'; baseComp = base;
-  setModo('real'); const uc = ultimoCampo(), fim = uc && uc < +cronoMax ? new Date(uc) : fimAnimacao(); let blob = null, primeiro = true;
+  setModo('real'); const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+  const corte = Math.max(+hoje0, ultimoCampo() || 0), fim = new Date(Math.max(+cronoMax, +fimAnimacao(), corte));
+  projecao = corte < +cronoMax ? corte : 0; let blob = null, primeiro = true;
   try {
     const quadroComp = async d => {   // renderiza as duas metades na data d e monta a moldura
       semCampo = true; setModo(base); atualizarDataCrono(d); await metade(0); const kp = lerKpis();
@@ -3257,7 +3301,7 @@ async function gravarComparativo(baixar = true) {
     blob = await grav.fechar();
   } catch (e) { console.error(e); toast('Falha ao gravar o vídeo: ' + e.message); }
   finally {
-    posRender = null; semCampo = false; gravando = false; tamFixo = null; redimensionar(); botoes.forEach(b => b.disabled = false); setModo(baseComp); aplicarCores();
+    posRender = null; semCampo = false; projecao = 0; gravando = false; tamFixo = null; redimensionar(); botoes.forEach(b => b.disabled = false); setModo(baseComp); aplicarCores();
   }
   if (blob && baixar) baixarVideo(blob, `TECON-Salvador-previsto-x-realizado-${new Date().toISOString().slice(0, 10)}.mp4`);
   return blob;
@@ -3580,6 +3624,8 @@ $('#progSix').onclick = () => gerarProgramacao(6);
 
 window.TECON3D = { lerPlanilhaProjetos, catProj: id => catElem(objetos.get(id)), docsProj: id => docsDe(objetos.get(id)), gravarVideo, gravarComparativo, gerarProgramacao, montarProgramacao, roteiro: (foco = focoVideo()) => (criarCameraVideo(foco)?.tomadas || []).map(c => ({ data: new Date(c.t).toISOString().slice(0, 10), alvo: c.alvo.toArray().map(Math.round), dist: Math.round(c.dist), giro: Math.round(c.az * 180 / Math.PI), incl: c.incl })), camera: () => ({ pos: camera.position.toArray().map(v => +v.toFixed(2)), alvo: controls.target.toArray().map(v => +v.toFixed(2)), dist: +camera.position.distanceTo(controls.target).toFixed(2) }), desenhar: () => { limitarVista(); controls.update(); renderer.render(scene, camera); }, selecionar: id => selecionar(id, true), ids: () => [...objetos.keys()], objeto: id => objetos.get(id), frac: id => fracCrono(id), estado: id => estadoCrono(id, cronoD, cronoModo), passos: id => porElem.get(id), faixa: () => [cronoMin, cronoMax],
   rotuloRealizado: t => { rotuloRealizado = () => t; },
+  projecao: ms => { projecao = ms || 0; },
+  comparativo: () => gravarComparativo(false),   // grava o previsto × realizado e devolve o MP4 (Blob), sem baixar   // teste da projeção do comparativo (realizado + tendência depois da data)
   vista: (p, t) => { anim = null; camera.position.set(...p); controls.target.set(...t); controls.update(); },
   quadro: (sub = '') => new Promise(r => { posRender = () => { posRender = null; const c = Object.assign(document.createElement('canvas'), { width: renderer.domElement.width, height: renderer.domElement.height }); if (sub) desenharQuadro(c.getContext('2d'), c.width, c.height, sub); else c.getContext('2d').drawImage(renderer.domElement, 0, 0); r(c.toDataURL('image/jpeg', .9)); }; }) };   // acesso por código (ex.: TECON3D.selecionar('EST 10-C'))
 window.__ok3d = true;
