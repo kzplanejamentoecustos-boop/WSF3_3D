@@ -2087,8 +2087,12 @@ const CAT_PROJ = {
   analise: [0xfacc15, 'Emitido — em análise do cliente'],
   revisao: [0xf97316, 'Devolvido para revisão (rejeitado / pendente de informação)'],
   naoemit: [0xdc2626, 'Ainda não emitido ao cliente'],
+  basico: [0x8b95a1, 'Projeto básico (só o executivo é aprovado)'],
   semdoc: [0xd5dbe1, 'Sem documento ligado no 3D'],
 };
+// peça modelada pelo PROJETO BÁSICO (pedido de 21/12/2026: "somente os projetos executivos são aprovados") — fica cinza,
+// seja qual for o status do desenho executivo ligado: Seg. 02/03 do básico, sobras do básico no 01B e blocos B7–B9 (BE-S04)
+const ehBasico = o => / \(básico\)$/.test(o.nome || '') || ['capitel', 'viga'].includes(o.tipo) || o.grupo === 'apoio';   // pelo registro (o código pode ser o mesmo do executivo que substituiu o básico)
 const ORDEM_PROJ = ['naoemit', 'revisao', 'analise', 'semobj', 'lpc'];   // do pior ao melhor: o elemento fica com o pior dos seus documentos
 // classificação de um documento [Interpretação]: revisão com letra (A, A1, B…) = já foi liberada para construção (a nova revisão pode estar em análise)
 function catDoc(d) {
@@ -2156,14 +2160,15 @@ function catElem(o) {
   if (!o) return 'semdoc';
   if (catCache.has(o.id)) return catCache.get(o.id);
   const ds = docsDe(o); let c = 'semdoc';
-  if (ds.length) { const cs = ds.map(d => catDoc(PROJ.docs?.[d])).filter(x => x !== 'cancel'); c = cs.length ? cs.reduce((a, b) => ORDEM_PROJ.indexOf(b) < ORDEM_PROJ.indexOf(a) ? b : a) : 'semdoc'; }
+  if (ehBasico(o)) c = 'basico';
+  else if (ds.length) { const cs = ds.map(d => catDoc(PROJ.docs?.[d])).filter(x => x !== 'cancel'); c = cs.length ? cs.reduce((a, b) => ORDEM_PROJ.indexOf(b) < ORDEM_PROJ.indexOf(a) ? b : a) : 'semdoc'; }
   catCache.set(o.id, c); return c;
 }
 const FAMILIA_PROJ = o => o.tipo === 'estaca' ? 'Estacas' : ['bloco'].includes(o.tipo) ? 'Blocos e viga −1' : o.tipo === 'pm' || o.tipo === 'capitel' || o.tipo === 'viga' ? 'Pré-moldados' : o.tipo === 'cml' ? 'Concreto moldado no local' : o.tipo === 'edif' ? 'Edificações' : o.tipo === 'canteiro' ? 'Canteiro' : null;
 function htmlProjElem(id) {
   const o = objetos.get(id), ds = docsDe(o); if (!ds.length) return '';
   const c = catElem(o), cor = h => '#' + h.toString(16).padStart(6, '0');
-  return `<div class="sec"><h3>Projetos</h3><p class="nota" style="margin:0 0 6px"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cor(CAT_PROJ[c][0])};margin-right:6px"></i><b>${esc(CAT_PROJ[c][1])}</b> (o pior status entre os desenhos abaixo)</p>
+  return `<div class="sec"><h3>Projetos</h3><p class="nota" style="margin:0 0 6px"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cor(CAT_PROJ[c][0])};margin-right:6px"></i><b>${esc(CAT_PROJ[c][1])}</b> ${c === 'basico' ? '— peça ainda modelada pelo projeto básico; os desenhos abaixo são os executivos ligados a ela' : '(o pior status entre os desenhos abaixo)'}</p>
     <div class="docs">${ds.map(d => { const x = PROJ.docs?.[d], k = catDoc(x); return `<div class="doc"><div class="dc"><i style="background:${cor((CAT_PROJ[k] || [0xcbd5e1])[0])}"></i>${esc(d.replace('WS-F3-CON-ENG-', ''))}</div><div class="dt">${esc((x?.t || '').replace(/^PROJETO EXECUTIVO\s*[-–]\s*/i, ''))}</div><div class="nota">${esc(notaDoc(x))}</div></div>`; }).join('')}</div>
     <p class="nota">Fonte: ${esc(PROJ.fonte || '—')}${PROJ.corte ? ' · data de corte ' + new Date(PROJ.corte + 'T12:00').toLocaleDateString('pt-BR') : ''} [Extraído]. Ligação peça → desenho: ${T.int}</p></div>`;
 }
@@ -2176,7 +2181,7 @@ function painelProj() {
     for (const d of docsDe(o)) usados.set(d, (usados.get(d) || 0) + 1);
   }
   $('#projFonte').innerHTML = `Lista: <b>${esc(PROJ.fonte || '—')}</b>${PROJ.corte ? ' · data de corte ' + new Date(PROJ.corte + 'T12:00').toLocaleDateString('pt-BR') : ''}${PROJ !== PROJ_EMB ? ' · <b>importada neste navegador</b>' : ''}. Cada elemento fica com o pior status entre os seus desenhos (locação/forma e armadura).`;
-  const cats = [...ORDEM_PROJ].reverse().concat('semdoc');
+  const cats = [...ORDEM_PROJ].reverse().concat('basico', 'semdoc');
   $('#projResumo').innerHTML = `<table class="tb" style="width:100%;font-size:12px;border-collapse:collapse"><tr><th style="text-align:left">Elementos</th>${cats.map(c => `<th title="${esc(CAT_PROJ[c][1])}"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${cor(CAT_PROJ[c][0])}"></i></th>`).join('')}</tr>`
     + [...fam].map(([f, v]) => `<tr><td>${esc(f)}</td>${cats.map(c => `<td style="text-align:right">${v[c] || ''}</td>`).join('')}</tr>`).join('') + '</table>';
   const linhas = [...usados].map(([d, n]) => [d, n, PROJ.docs?.[d]]).sort((a, b) => ORDEM_PROJ.indexOf(catDoc(a[2])) - ORDEM_PROJ.indexOf(catDoc(b[2])) || a[0].localeCompare(b[0]));
@@ -2362,7 +2367,7 @@ function montarLegenda() {
       + sec('Registro de campo <span style="opacity:.7;font-weight:400">(a partir da data informada)</span>', [[COR_CRONO.feito, 'Concluído'], [COR_CRONO.parcial, 'Em andamento'], [COR_STATUS.par, 'Paralisado']], comCampo)
       + sec('Pátio (aprox.)', [[COR_ATR.hid, 'Aterro (trecho em mar)'], [COR_ATR.corte, 'Terraplanagem (trecho em terra)'], [COR_ATR.conf, 'Conformação'], [COR_ATR.cais, 'Faixa do cais'], [COR_ATR.pav, 'Pavimento']], ater);
   }
-  else if (modoCor === 'proj') h = sec('Projetos (pior status entre os desenhos do elemento)', [...ORDEM_PROJ].reverse().concat('semdoc').map(c => [CAT_PROJ[c][0], CAT_PROJ[c][1]]).concat([[0xe2e8f0, 'Operação (fora do controle de projetos)']]))
+  else if (modoCor === 'proj') h = sec('Projetos (pior status entre os desenhos do elemento)', [...ORDEM_PROJ].reverse().concat('basico', 'semdoc').map(c => [CAT_PROJ[c][0], CAT_PROJ[c][1]]).concat([[0xe2e8f0, 'Operação (fora do controle de projetos)']]))
     + (visivel(inst) && !coresVisiveis().has(0xe2e8f0) ? it(0xe2e8f0, 'Operação (fora do controle de projetos)') : '');
   else if (modoCor === 'status') h = sec('', Object.keys(COR_STATUS).map(s => [COR_STATUS[s], NOME_STATUS[s]]));
   else {
