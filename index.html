@@ -1150,7 +1150,12 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 
 
 // ---------- controle (localStorage) ----------
 let controle = {};
+// avanço fictício fora (pedido de 21/12/2026): as simulações de teste gravaram registros com obs "FICT" / "SIMULAÇÃO FICTÍCIA" /
+// "EXEMPLO FICTÍCIO" (base «teste» etc.). Eles são descartados ao abrir, ao carregar da nuvem, ao importar e ao salvar.
+const ehFicticio = r => !!r && typeof r === 'object' && /FICT|SIMULA[CÇ][AÃ]O/i.test(String(r.obs || '') + ' ' + String(r.nome || ''));
+const semFicticio = c => { const o = {}; let n = 0; for (const [k, v] of Object.entries(c || {})) { if (ehFicticio(v)) n++; else o[k] = v; } semFicticio.n = n; return o; };
 try { controle = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { controle = {}; }
+{ controle = semFicticio(controle); if (semFicticio.n) { try { localStorage.setItem(CHAVE, JSON.stringify(controle)); } catch (e) { } setTimeout(() => toast(`${fmt(semFicticio.n)} registros de avanço fictício (simulação de teste) foram retirados deste navegador`), 1500); } }
 function salvarControle() { try { curvaS = null; } catch (e) { } setTimeout(() => { try { painelDrag(); } catch (e) { } }, 0); try { localStorage.setItem(CHAVE, JSON.stringify(controle)); } catch (e) { toast('Não foi possível salvar neste navegador'); } }
 // avanço de campo vindo do controle dos apontadores (somente leitura): id do 3D -> { ini, fim, frac, etapas, origem }
 let apont = new Map();
@@ -3605,7 +3610,7 @@ async function salvarNuvem(base, nome, autor) {
       ref = F.doc(db, COLECAO, base.id);
       const s = await F.getDoc(ref);   // relê na hora de gravar, para pegar o que alguém salvou depois que a janela abriu
       const d = s.exists() ? s.data() : {};
-      junto = mesclarControle(JSON.parse(d.dados || '{}'), controle); revisao = (d.revisao || 0) + 1;
+      junto = semFicticio(mesclarControle(JSON.parse(d.dados || '{}'), controle)); revisao = (d.revisao || 0) + 1;
     } else ref = F.doc(F.collection(db, COLECAO));
     const dados = JSON.stringify(junto);
     if (dados.length > 900000) { toast('Atualizações grandes demais para um salvamento (limite ~900 KB)'); b.disabled = false; b.textContent = 'Sim, salvar'; return; }
@@ -3638,7 +3643,7 @@ async function carregarNuvem(base) {
   try {
     const { db, F } = await nuvem(), s = await F.getDoc(F.doc(db, COLECAO, base.id));   // versão mais recente da base
     if (!s.exists()) throw new Error('base não encontrada');
-    controle = JSON.parse(s.data().dados || '{}'); aplicarControleNovo(); gravarLS(CHAVE_BASE, base.id); atualizarBotaoNuvem(base.nome);
+    controle = semFicticio(JSON.parse(s.data().dados || '{}')); if (semFicticio.n) setTimeout(() => toast(`${fmt(semFicticio.n)} registros de avanço fictício da base foram ignorados`), 800); aplicarControleNovo(); gravarLS(CHAVE_BASE, base.id); atualizarBotaoNuvem(base.nome);
     fecharModal(); toast(`Base «${base.nome}» carregada (${Object.keys(controle).length} elementos)`);
   } catch (e) { b.disabled = false; b.textContent = 'Sim, carregar'; erroNuvem(e); }
 }
@@ -3653,7 +3658,7 @@ $('#dropNuvem').addEventListener('click', e => { const b = e.target.closest('but
 $('#importar').onclick = () => $('#arqImport').click();
 $('#arqImport').onchange = async ev => {
   const f = ev.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); if (!j.controle || typeof j.controle !== 'object') throw 0; controle = j.controle; salvarControle(); aplicarCores(); if (selecionado) selecionar(selecionado); toast('Controle importado'); }
+  try { const j = JSON.parse(await f.text()); if (!j.controle || typeof j.controle !== 'object') throw 0; controle = semFicticio(j.controle); salvarControle(); aplicarCores(); if (selecionado) selecionar(selecionado); toast('Controle importado'); }
   catch (e) { toast('Arquivo inválido'); }
   ev.target.value = '';
 };
