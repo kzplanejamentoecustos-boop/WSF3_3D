@@ -2142,13 +2142,13 @@ const zTerreno = (() => {
   };
 })();
 // fundo do mar REAL (curvas de mar do DRA-00001) na região da obra, no lugar do plano típico (correção de 21/12/2026: a dragagem
-// ficava acima do plano de EL −5,22). Em terra a superfície fica no NMM (+1,30), sob a imagem de satélite. Dentro das células da
+// ficava acima do plano de EL −5,22). Em terra a superfície fica em EL 0,00, sob a imagem de satélite (EL +0,25). Dentro das células da
 // dragagem o fundo é o topo do material a dragar: essa parte do terreno só aparece com a camada da dragagem desligada.
 let terrenoDrag = null;
 {
   const h = 5, x0 = -400, x1 = 440, y0 = -280, y1 = 250,   // folga além das curvas: nas bordas cai no plano típico (sem degrau)
     nx = Math.round((x1 - x0) / h) + 1, ny = Math.round((y1 - y0) / h) + 1;
-  const Z = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const z = zTerreno(x0 + i * h, y0 + j * h); Z[j * nx + i] = z == null ? NV.fundoCorte : Math.min(z, NMM); }   // terra: rebaixada ao NMM (fica sob a imagem de satélite)
+  const Z = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const z = zTerreno(x0 + i * h, y0 + j * h); Z[j * nx + i] = z == null ? NV.fundoCorte : Math.min(z, 0); }   // terra: rebaixada a EL 0,00, abaixo da imagem de satélite (EL +0,25) — no NMM (+1,30) ela cobria o satélite
   const grade = new Map(); for (const o of dragCels) { const c = o.cel; grade.set(Math.floor(c.pts.reduce((s, p) => s + p[0], 0) / c.pts.length / 10) + ',' + Math.floor(c.pts.reduce((s, p) => s + p[1], 0) / c.pts.length / 10), c.pts); }
   const naDrag = (x, y) => { const p = grade.get(Math.floor(x / 10) + ',' + Math.floor(y / 10)); if (!p) return false; let r = false; for (let i = 0, k = p.length - 1; i < p.length; k = i++) { const [xi, yi] = p[i], [xk, yk] = p[k]; if ((yi > y) !== (yk > y) && x < (xk - xi) * (y - yi) / (yk - yi) + xi) r = !r; } return r; };
   const pos = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pos.push(x0 + i * h, yEL(Z[j * nx + i]) - .03, -(y0 + j * h));
