@@ -3236,63 +3236,64 @@ function montarQuantitativo() {
     }
   }
   const n0 = v => v == null ? '—' : fmt(Math.round(v)), n1 = v => v == null ? '—' : fmt(v, 1);
-  const lin = (nome, un, m3d, pl, dica = '') => `<tr${dica ? ` title="${esc(dica)}"` : ''}><td>${nome}</td><td>${un}</td><td style="text-align:right">${m3d}</td><td style="text-align:right">${pl}</td></tr>`;
-  const tab = (tit, linhas) => `<h4 style="margin:10px 0 2px;font-size:11.5px">${tit}</h4><table class="comp"><tr><th>Item</th><th style="width:13%">Un.</th><th style="text-align:right;width:22%">No 3D</th><th style="text-align:right;width:22%">Planilha</th></tr>${linhas.join('')}</table>`;
+  // um valor por item, da fonte mais atual: peças e comprimentos = 3D (desenhos executivos vigentes, inclui o Seg. 04);
+  // aço, concreto, forma e pavimento = planilha (o 3D não calcula); dragagem = memória de cálculo do projeto; aterro = 3D
+  const FT = { '3d': ['3D', 'contado no modelo 3D (desenhos executivos vigentes; Seg. 02/03 pelo básico; Seg. 04 executivo preliminar)'], pq: ['PQ', `planilha ${QUANT.arquivo || ''} (aba ${QUANT.aba || ''}, Seg. ${QUANT.segmentos || ''})`], mca: ['MCA', 'memória de cálculo DRA-MCA-00001 rev. A2'] };
+  const lin = (nome, un, val, ft, dica = '') => `<tr title="${esc((dica ? dica + ' · ' : '') + 'Fonte: ' + FT[ft][1])}"><td>${nome}</td><td>${un}</td><td style="text-align:right">${val}</td><td style="text-align:right;color:var(--tx2);font-size:10px">${FT[ft][0]}</td></tr>`;
+  const tab = (tit, linhas) => `<h4 style="margin:10px 0 2px;font-size:11.5px">${tit}</h4><table class="comp"><tr><th>Item</th><th style="width:14%">Un.</th><th style="text-align:right;width:25%">Quant.</th><th style="text-align:right;width:15%">Fonte</th></tr>${linhas.join('')}</table>`;
   const aco = q('2.1.1.7', '2.2.1.7', '2.3.1.7', '2.4.1.3', '2.5.1.2', '2.5.2.1'), conc = q('2.1.1.6', '2.2.1.6', '2.3.1.6', '2.4.1.4', '2.5.1.3', '2.5.2.2'), camisa = q('2.1.1.1', '2.2.1.1', '2.3.1.1');
-  const nEst = est.raiz.n + est[1016].n + est[1219].n, vDrag = DRAG.volume || 0;
+  const nEst = est.raiz.n + est[1016].n + est[1219].n, vDrag = DRAG.memoria?.semTol ?? DRAG.volume;
   el.innerHTML = `
     <div class="kpis">
-      <div class="kpi dest"><small>Aço CA-50 (planilha)</small><b>${n0(aco)} t</b></div>
-      <div class="kpi"><small>Concreto (planilha)</small><b>${n0(conc)} m³</b></div>
-      <div class="kpi"><small>Estacas no 3D</small><b>${fmt(nEst)}</b></div>
-      <div class="kpi"><small>Dragagem (3D, em mar)</small><b>${n0(vDrag)} m³</b></div>
-      <div class="kpi"><small>Aterro do pátio (3D)</small><b>${n0(vAt)} m³</b></div>
-      <div class="kpi"><small>Camisa metálica (planilha)</small><b>${n0(camisa)} t</b></div>
+      <div class="kpi dest"><small>Aço CA-50</small><b>${n0(aco)} t</b></div>
+      <div class="kpi"><small>Concreto</small><b>${n0(conc)} m³</b></div>
+      <div class="kpi"><small>Estacas</small><b>${fmt(nEst)}</b></div>
+      <div class="kpi"><small>Dragagem</small><b>${n0(vDrag)} m³</b></div>
+      <div class="kpi"><small>Aterro do pátio</small><b>${n0(vAt)} m³</b></div>
+      <div class="kpi"><small>Camisa metálica</small><b>${n0(camisa)} t</b></div>
     </div>
     ${tab('Estacas', [
-      lin('Estaca raiz Ø410', 'un', fmt(est.raiz.n), n0(q('2.1.1.5'))),
-      lin('· comprimento total (camisa + pino)', 'm', n0(est.raiz.c + est.raiz.p), n0(q('2.1.1.3', '2.1.1.4')), 'planilha: perfuração em solo/enrocamento + perfuração no folhelho'),
-      lin('· camisa metálica', 'm', n0(est.raiz.c), n0(q('2.1.1.2'))),
-      lin('· aço CA-50', 't', '—', n1(q('2.1.1.7'))),
-      lin('· argamassa', 'm³', '—', n1(q('2.1.1.6'))),
-      lin('Estaca Ø1016', 'un', fmt(est[1016].n), n0(q('2.2.1.5'))),
-      lin('· camisa (cravação)', 'm', n0(est[1016].c), n0(q('2.2.1.2'))),
-      lin('· pino no folhelho', 'm', n0(est[1016].p), n0(q('2.2.1.4'))),
-      lin('· aço CA-50', 't', '—', n1(q('2.2.1.7'))),
-      lin('· concreto submerso', 'm³', '—', n1(q('2.2.1.6'))),
-      lin('Estaca Ø1219', 'un', fmt(est[1219].n), n0(q('2.3.1.5')), 'no 3D entram também as 30 do Seg. 04 (executivo preliminar), que a planilha não tem'),
-      lin('· camisa (cravação)', 'm', n0(est[1219].c), n0(q('2.3.1.2'))),
-      lin('· pino no folhelho', 'm', n0(est[1219].p), n0(q('2.3.1.4'))),
-      lin('· aço CA-50', 't', '—', n1(q('2.3.1.7'))),
-      lin('· concreto submerso', 'm³', '—', n0(q('2.3.1.6'))),
+      lin('Estaca raiz Ø410', 'un', fmt(est.raiz.n), '3d'),
+      lin('· comprimento total (camisa + pino)', 'm', n0(est.raiz.c + est.raiz.p), '3d'),
+      lin('· camisa metálica', 'm', n0(est.raiz.c), '3d'),
+      lin('· aço CA-50', 't', n1(q('2.1.1.7')), 'pq'),
+      lin('· argamassa', 'm³', n1(q('2.1.1.6')), 'pq'),
+      lin('Estaca Ø1016', 'un', fmt(est[1016].n), '3d'),
+      lin('· camisa', 'm', n0(est[1016].c), '3d'),
+      lin('· pino no folhelho', 'm', n0(est[1016].p), '3d'),
+      lin('· aço CA-50', 't', n1(q('2.2.1.7')), 'pq'),
+      lin('· concreto submerso', 'm³', n1(q('2.2.1.6')), 'pq'),
+      lin('Estaca Ø1219', 'un', fmt(est[1219].n), '3d', 'inclui as 30 do Seg. 04 (executivo preliminar)'),
+      lin('· camisa', 'm', n0(est[1219].c), '3d'),
+      lin('· pino no folhelho', 'm', n0(est[1219].p), '3d'),
+      lin('· aço CA-50', 't', n1(q('2.3.1.7')), 'pq', 'sem o Seg. 04'),
+      lin('· concreto submerso', 'm³', n0(q('2.3.1.6')), 'pq', 'sem o Seg. 04'),
     ])}
     ${tab('Blocos e superestrutura', [
-      lin('Blocos (B1–B6) e viga do eixo −1', 'un', fmt(pecas.bloco), '—'),
-      lin('· concreto / aço CA-50', 'm³ / t', '—', `${n1(q('2.4.1.4'))} / ${n1(q('2.4.1.3'))}`),
-      lin('Capitéis pré-moldados', 'un', fmt(pecas.cap), '—'),
-      lin('Vigas U / J pré-moldadas', 'un', fmt(pecas.vu), '—'),
-      lin('Vigas transversais (Seg. 04)', 'un', fmt(pecas.vt), '—'),
-      lin('Pré-lajes', 'un', fmt(pecas.pl), '—'),
-      lin('Pré-moldados: concreto', 'm³', '—', n0(q('2.5.1.3'))),
-      lin('Pré-moldados: aço CA-50', 't', '—', n0(q('2.5.1.2'))),
-      lin('Pré-moldados: forma', 'm²', '—', n0(q('2.5.1.1'))),
-      lin('Concreto moldado (peças no 3D: 01A)', 'un', fmt(pecas.cml), '—'),
-      lin('Moldado in loco: concreto', 'm³', '—', n0(q('2.5.2.2'))),
-      lin('Moldado in loco: aço CA-50', 't', '—', n0(q('2.5.2.1'))),
+      lin('Blocos (B1–B6) e viga do eixo −1', 'un', fmt(pecas.bloco), '3d'),
+      lin('· concreto', 'm³', n1(q('2.4.1.4')), 'pq'),
+      lin('· aço CA-50', 't', n1(q('2.4.1.3')), 'pq'),
+      lin('Capitéis pré-moldados', 'un', fmt(pecas.cap), '3d'),
+      lin('Vigas U / J pré-moldadas', 'un', fmt(pecas.vu), '3d'),
+      lin('Vigas transversais (Seg. 04)', 'un', fmt(pecas.vt), '3d'),
+      lin('Pré-lajes', 'un', fmt(pecas.pl), '3d'),
+      lin('Pré-moldados: concreto', 'm³', n0(q('2.5.1.3')), 'pq'),
+      lin('Pré-moldados: aço CA-50', 't', n0(q('2.5.1.2')), 'pq'),
+      lin('Pré-moldados: forma', 'm²', n0(q('2.5.1.1')), 'pq'),
+      lin('Moldado in loco: concreto', 'm³', n0(q('2.5.2.2')), 'pq'),
+      lin('Moldado in loco: aço CA-50', 't', n0(q('2.5.2.1')), 'pq'),
     ])}
     ${tab('Movimento de terra e pavimento', [
-      lin('Dragagem (em mar)', 'm³', n0(vDrag), n0(DRAG.memoria?.semTol), 'planilha = memória de cálculo DRA-MCA-00001 rev. A2, sem tolerância'),
-      lin('· corte da margem em terra', 'm³', n0(DRAG.margem?.v), '—'),
-      lin('Aterro do pátio (fundo → EL +4,05)', 'm³', n0(vAt), '—', 'fundo = dragagem de projeto onde há, senão o terreno atual (DRA-00001)'),
-      lin('· corte no pátio (terreno acima da cota)', 'm³', n0(vCo), '—'),
-      lin('BGTC (laje)', 'm³', '—', n0(q('2.5.3.1'))),
-      lin('Berço de areia (laje)', 'm³', '—', n0(q('2.5.3.2'))),
-      lin('Bloco intertravado (laje)', 'm²', '—', n0(q('2.5.3.3'))),
+      lin('Dragagem', 'm³', n0(vDrag), 'mca', 'sem tolerância; com 50% da sobredragagem: ' + n0(DRAG.memoria?.comTol) + ' m³'),
+      lin('Aterro do pátio (fundo → EL +4,05)', 'm³', n0(vAt), '3d', 'do fundo dragado (ou do terreno atual fora da dragagem) até o topo do pátio'),
+      lin('· corte no pátio (terreno acima da cota)', 'm³', n0(vCo), '3d'),
+      lin('BGTC (laje)', 'm³', n0(q('2.5.3.1')), 'pq'),
+      lin('Berço de areia (laje)', 'm³', n0(q('2.5.3.2')), 'pq'),
+      lin('Bloco intertravado (laje)', 'm²', n0(q('2.5.3.3')), 'pq'),
     ])}
-    <p class="nota" style="margin:8px 0 0"><b>No 3D</b>: contagem das peças modeladas e comprimentos pelas cotas das estacas; dragagem e aterro calculados pela geometria ${T.int}.
-    <b>Planilha</b>: ${esc(QUANT.arquivo || '—')} (aba ${esc(QUANT.aba || '')}, segmentos ${esc(QUANT.segmentos || '')}, arquivo de ${esc(QUANT.data || '')}) ${T.ext} — não inclui o Seg. 04 (expansão).
-    Totais de aço e concreto = soma dos itens da planilha (estacas raiz, Ø1016, Ø1219, blocos, pré-moldados e moldado in loco).
-    Aterro do pátio: ${fmt(Math.round(aMar))} m² do pátio estão hoje em mar.</p>`;
+    <p class="nota" style="margin:8px 0 0">Um valor por item, da fonte mais atual ${T.dec}: <b>3D</b> = contado no modelo (peças e comprimentos pelas cotas dos desenhos executivos vigentes; Seg. 02/03 pelo básico; Seg. 04 executivo preliminar) e volume do aterro pela geometria ${T.int};
+    <b>PQ</b> = ${esc(QUANT.arquivo || '—')} (aba ${esc(QUANT.aba || '')}, Seg. ${esc(QUANT.segmentos || '')}, de ${esc(QUANT.data || '')}) ${T.ext}, que <b>não inclui o Seg. 04</b>; <b>MCA</b> = memória de cálculo da dragagem DRA-MCA-00001 rev. A2 ${T.ext}.
+    Aço e concreto = soma dos itens da planilha. Passe o mouse num item para ver a fonte.</p>`;
 }
 montarQuantitativo();
 
