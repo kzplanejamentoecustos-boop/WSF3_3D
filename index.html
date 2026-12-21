@@ -650,6 +650,32 @@ function extrusao(pts, topo, prof, mat) {
   g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, mat); m.position.y = topo - prof; m.castShadow = true; m.receiveShadow = true; return m;
 }
+// sólido com topo plano (yTop, cena) e fundo variável fy(x, y) (cena), em pedaços de h m: aterro sobre o fundo dragado / terreno
+function solidoFundo(pts, yTop, fy, mat, h = 5) {
+  const P = [], I = [], add = (x, y, z) => (P.push(x, y, z), P.length / 3 - 1);
+  const tri = (a, b, c, ny, nx = 0, nz = 0) => {   // ordena para a normal apontar para (nx, ny, nz)
+    const ax = P[b * 3] - P[a * 3], ay = P[b * 3 + 1] - P[a * 3 + 1], az = P[b * 3 + 2] - P[a * 3 + 2], bx = P[c * 3] - P[a * 3], by = P[c * 3 + 1] - P[a * 3 + 1], bz = P[c * 3 + 2] - P[a * 3 + 2];
+    const d = (ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (ax * by - ay * bx) * nz; d >= 0 ? I.push(a, b, c) : I.push(a, c, b);
+  };
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), X0 = Math.min(...xs) - .37, Y0 = Math.min(...ys) - .37, X1 = Math.max(...xs), Y1 = Math.max(...ys), e = 1e-6;
+  for (let xa = X0; xa < X1; xa += h) for (let ya = Y0; ya < Y1; ya += h) {
+    let c = clipRet(pts, xa, xa + h, ya, ya + h); if (c.length < 3 || areaPoli(c) < .01) continue;
+    let s = 0; for (let i = 0; i < c.length; i++) { const [x1, y1] = c[i], [x2, y2] = c[(i + 1) % c.length]; s += x1 * y2 - x2 * y1; } if (s < 0) c = c.slice().reverse();
+    const fz = c.map(p => Math.min(fy(p[0], p[1]), yTop - .02));
+    const top = c.map(p => add(p[0], yTop, -p[1])), bot = c.map((p, i) => add(p[0], fz[i], -p[1]));
+    for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(c.map(p => new THREE.Vector2(p[0], p[1])), [])) { tri(top[a], top[b], top[d], 1); tri(bot[a], bot[b], bot[d], -1); }
+    for (let i = 0; i < c.length; i++) {   // paredes só na borda do polígono (não nas divisões dos pedaços)
+      const j = (i + 1) % c.length, [x1, y1] = c[i], [x2, y2] = c[j];
+      if ((Math.abs(x1 - xa) < e && Math.abs(x2 - xa) < e) || (Math.abs(x1 - xa - h) < e && Math.abs(x2 - xa - h) < e) || (Math.abs(y1 - ya) < e && Math.abs(y2 - ya) < e) || (Math.abs(y1 - ya - h) < e && Math.abs(y2 - ya - h) < e)) continue;
+      const nx = y2 - y1, nz = x2 - x1;   // normal externa (dy, −dx) no plano; na cena z = −y
+      const t1 = add(x1, yTop, -y1), t2 = add(x2, yTop, -y2), b1 = add(x1, fz[i], -y1), b2 = add(x2, fz[j], -y2);
+      tri(t1, b1, b2, 0, nx, nz); tri(t1, b2, t2, 0, nx, nz);
+    }
+  }
+  let yMin = Infinity; for (let i = 1; i < P.length; i += 3) yMin = Math.min(yMin, P[i]); for (let i = 1; i < P.length; i += 3) P[i] -= yMin;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.position.y = yMin; m.castShadow = true; m.receiveShadow = true; return m;   // origem no ponto mais baixo: scale.y cresce de baixo para cima
+}
 function caixa(w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
 // rótulo ligado a uma camada "dona": some quando a camada dona é desligada
 function rotulo(txt, pos, cls = 'lbl', dona = null, oculto = false) { const d = document.createElement('div'); d.className = cls; d.textContent = txt; const o = new CSS2DObject(d); o.position.copy(pos); o.userData.dona = dona; o.userData.oculto = oculto; o.visible = !oculto; camada('Rótulos').add(o); return o; }
@@ -1555,6 +1581,23 @@ let terrenoDrag = null;
   const fur = shapeDe([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]]); fur.holes.push(new THREE.Path([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => new THREE.Vector2(...p))));
   chao.geometry.dispose(); chao.geometry = new THREE.ShapeGeometry(fur);   // plano típico só fora da região levantada
 }
+// fundo sobre o qual o aterro é lançado: na área da dragagem, o fundo de projeto (platôs −12/−10 e taludes 1V:3H); fora dela, o terreno atual
+const zFundoAterro = (x, y) => {
+  const F = DRAG.fundo;
+  if (F) {
+    const u = (x - F.x0) / F.h, v = (y - F.y0) / F.h, i = Math.floor(u), j = Math.floor(v);
+    if (i >= 0 && j >= 0 && i < F.nx - 1 && j < F.ny - 1) {
+      const z = (a, b) => F.z[b * F.nx + a], q = [z(i, j), z(i + 1, j), z(i, j + 1), z(i + 1, j + 1)];
+      if (q.every(w => w != null)) { const fu = u - i, fv = v - j; return (q[0] * (1 - fu) + q[1] * fu) * (1 - fv) + (q[2] * (1 - fu) + q[3] * fu) * fv; }
+    }
+  }
+  return zTerreno(x, y) ?? NV.fundoCorte;
+};
+// pátio em aterro (camada "Pátio em aterro"): o bloco deixa de ter fundo plano em EL −5,22 e passa a ir do fundo dragado / terreno até o topo
+for (const m of objetos.get('ATERRO').meshes) {
+  const p = pisosAterro[objetos.get('ATERRO').meshes.indexOf(m)], n = solidoFundo(p.pts, 0, (x, y) => yEL(zFundoAterro(x, y)), m.material, 5);
+  m.geometry.dispose(); m.geometry = n.geometry; m.position.y = n.position.y;
+}
 function construirAterro() {
   for (const id of aterroIds) { const o = objetos.get(id); if (o) { o.meshes.forEach(m => m.parent && m.parent.remove(m)); objetos.delete(id); } }
   for (let i = pickables.length - 1; i >= 0; i--) if (aterroIds.includes(pickables[i].userData.id)) pickables.splice(i, 1);
@@ -1595,7 +1638,7 @@ function construirAterro() {
           const c = clipRet(p.pts, x0, x1, ya, yb), a = c.length >= 3 ? areaPoli(c) : 0; if (a < 1) continue;
           const cx = c.reduce((s, q) => s + q[0], 0) / c.length, cy = c.reduce((s, q) => s + q[1], 0) / c.length, zt = zTerreno(cx, cy);
           const id = `${k}-${letra}${parte++ ? '.' + parte : ''}`;
-          cels.push({ pts: c, a, cx, cy, z: zt ?? -5, terra: zt != null && zt > NMM, leste: cx >= xIni - .01, id, col: k, lin: letra, x0, x1, ya, yb, zonas: [] });
+          cels.push({ pts: c, a, cx, cy, z: zFundoAterro(cx, cy), terra: zt != null && zt > NMM, leste: cx >= xIni - .01, id, col: k, lin: letra, x0, x1, ya, yb, zonas: [] });
         }
       }
     }
@@ -1669,7 +1712,9 @@ function construirAterro() {
       const tot = lista.reduce((s, c) => s + c.a, 0), [ini, fim] = periodo(z), mat = matF(COR_ATR[z.tipo]); let ac = 0;
       for (const c of lista) {
         const [b, t] = cotas(z, c); if (t - b < .01) continue;
-        const m = extrusao(c.pts, yEL(t) + eps, t - b, mat); m.castShadow = false; m.visible = false;
+        const m = z.tipo === 'pav' ? extrusao(c.pts, yEL(t) + eps, t - b, mat)
+          : solidoFundo(c.pts, yEL(t) + eps, (x, y) => yEL(cotas(z, { ...c, z: zFundoAterro(x, y) })[0]), mat, 4);   // base acompanha o fundo dragado / terreno
+        m.castShadow = false; m.visible = false;
         m.userData.r0 = ac / tot; ac += c.a; m.userData.r1 = ac / tot; m.userData.cel = c.id; m.userData.a = c.a;
         c.zonas.push({ nome: z.nome, tipo: z.tipo, ini: ini + (fim - ini) * m.userData.r0, fim: ini + (fim - ini) * m.userData.r1 });   // previsão do P6 para este quadrado
         if (c.cant && z.tipo !== 'hid') { const j = JAN[z.tipo === 'pav' ? 'pav' : 'terra']; m.userData.cant = { ini: +fimCanteiro + j[0] * DIA, fim: +fimCanteiro + j[1] * DIA, r0: c.cant.r0, r1: c.cant.r1 }; }
@@ -1756,7 +1801,7 @@ function construirAterro() {
     const meshes = [], polys = [];
     for (const p of pisosAterro) {
       const c = clipRet(p.pts, xMax, 1e5, -1e5, 1e5); if (c.length < 3 || areaPoli(c) < 1) continue;
-      const m = extrusao(c, 0, EL0 - NV.fundoCorte, matF(0xcfc3a6)); m.castShadow = false; m.visible = false;
+      const m = solidoFundo(c, 0, (x, y) => yEL(zFundoAterro(x, y)), matF(0xcfc3a6), 6); m.castShadow = false; m.visible = false;
       camada('Aterro executado (cronograma)').add(m); meshes.push(m); polys.push(c);
     }
     if (meshes.length) {
