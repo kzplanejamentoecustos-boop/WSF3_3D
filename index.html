@@ -684,9 +684,6 @@ const TOL_DRAG = 0.10;   // célula concluída quando a cota média medida chega
 const COR_DRAG = 0x8a6d4b, COR_DRAG_FEITO = 0x2e9e5b;
 const dragCels = [];
 if (DRAG.celulas) {
-  // fundo do mar "típico" ganha um furo na área da dragagem (lá vale o terreno real de cada célula)
-  const fur = shapeDe([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]]); fur.holes.push(new THREE.Path(DRAG.limite.map(p => new THREE.Vector2(p[0], p[1]))));
-  chao.geometry.dispose(); chao.geometry = new THREE.ShapeGeometry(fur);
   for (const c of DRAG.celulas) {
     const mat = new THREE.MeshStandardMaterial({ color: COR_DRAG, roughness: .95, transparent: true, opacity: .62, depthWrite: false });
     const m = extrusao(c.pts, yEL(c.zt), Math.max(c.zt - c.zp, .05), mat); m.castShadow = false; m.renderOrder = 1;
@@ -713,7 +710,8 @@ if (DRAG.celulas) {
   for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) { const z = F.z[j * F.nx + i]; if (z == null) continue; mapa.set(j * F.nx + i, pos.length / 3); pos.push(F.x0 + i * F.h, yEL(z) - .02, -(F.y0 + j * F.h)); corCota(z); cor.push(cc.r, cc.g, cc.b); }
   for (let j = 0; j < F.ny - 1; j++) for (let i = 0; i < F.nx - 1; i++) {
     const a = mapa.get(j * F.nx + i), b = mapa.get(j * F.nx + i + 1), c = mapa.get((j + 1) * F.nx + i), d = mapa.get((j + 1) * F.nx + i + 1);
-    if (a != null && b != null && d != null) idx.push(a, d, b); if (a != null && d != null && c != null) idx.push(a, c, d);
+    const alto = k => k == null || pos[k * 3 + 1] >= yEL(1.3) - .1;   // NMM (+1,30) — a constante é declarada mais adiante   // na margem (terra) não desenha: lá vale o terreno
+    if (!alto(a) && !alto(b) && !alto(d)) idx.push(a, d, b); if (!alto(a) && !alto(d) && !alto(c)) idx.push(a, c, d);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3)); g.setIndex(idx); g.computeVertexNormals();
   const fundo = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })); fundo.receiveShadow = true;
@@ -1533,6 +1531,30 @@ const zTerreno = (() => {
     return sz / sw;
   };
 })();
+// fundo do mar REAL (curvas de mar do DRA-00001) na região da obra, no lugar do plano típico (correção de 21/12/2026: a dragagem
+// ficava acima do plano de EL −5,22). Em terra a superfície fica no NMM (+1,30), sob a imagem de satélite. Dentro das células da
+// dragagem o fundo é o topo do material a dragar: essa parte do terreno só aparece com a camada da dragagem desligada.
+let terrenoDrag = null;
+{
+  const h = 5, x0 = -400, x1 = 440, y0 = -280, y1 = 250,   // folga além das curvas: nas bordas cai no plano típico (sem degrau)
+    nx = Math.round((x1 - x0) / h) + 1, ny = Math.round((y1 - y0) / h) + 1;
+  const Z = new Float32Array(nx * ny); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const z = zTerreno(x0 + i * h, y0 + j * h); Z[j * nx + i] = z == null ? NV.fundoCorte : Math.min(z, NMM); }   // terra: rebaixada ao NMM (fica sob a imagem de satélite)
+  const grade = new Map(); for (const o of dragCels) { const c = o.cel; grade.set(Math.floor(c.pts.reduce((s, p) => s + p[0], 0) / c.pts.length / 10) + ',' + Math.floor(c.pts.reduce((s, p) => s + p[1], 0) / c.pts.length / 10), c.pts); }
+  const naDrag = (x, y) => { const p = grade.get(Math.floor(x / 10) + ',' + Math.floor(y / 10)); if (!p) return false; let r = false; for (let i = 0, k = p.length - 1; i < p.length; k = i++) { const [xi, yi] = p[i], [xk, yk] = p[k]; if ((yi > y) !== (yk > y) && x < (xk - xi) * (y - yi) / (yk - yi) + xi) r = !r; } return r; };
+  const pos = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pos.push(x0 + i * h, yEL(Z[j * nx + i]) - .03, -(y0 + j * h));
+  const fora = [], dentro = [];
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+    for (const t of [[a, b, d], [a, d, c]]) {   // sentido anti-horário visto de cima (face para cima)
+      const cx = x0 + (t.reduce((s, k) => s + k % nx, 0) / 3) * h, cy = y0 + (t.reduce((s, k) => s + Math.floor(k / nx), 0) / 3) * h;
+      (naDrag(cx, cy) ? dentro : fora).push(...t);
+    }
+  }
+  const malha = idx => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, chao.material); m.receiveShadow = true; camada('Fundo do mar').add(m); return m; };
+  malha(fora); terrenoDrag = malha(dentro);
+  const fur = shapeDe([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]]); fur.holes.push(new THREE.Path([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => new THREE.Vector2(...p))));
+  chao.geometry.dispose(); chao.geometry = new THREE.ShapeGeometry(fur);   // plano típico só fora da região levantada
+}
 function construirAterro() {
   for (const id of aterroIds) { const o = objetos.get(id); if (o) { o.meshes.forEach(m => m.parent && m.parent.remove(m)); objetos.delete(id); } }
   for (let i = pickables.length - 1; i >= 0; i--) if (aterroIds.includes(pickables[i].userData.id)) pickables.splice(i, 1);
@@ -2629,6 +2651,7 @@ function aplicarCamadas() {
     }
     else { g.visible = i.checked; g.traverse(o => { if (o.isCSS2DObject) o.visible = i.checked; }); }
   });
+  if (terrenoDrag) terrenoDrag.visible = !(camadas['Dragagem (material a dragar)'] && camadas['Dragagem (material a dragar)'].visible);   // sem a dragagem ligada, o fundo atual ocupa o lugar das células
   desenharLegenda();
 }
 let modoFund = false;
