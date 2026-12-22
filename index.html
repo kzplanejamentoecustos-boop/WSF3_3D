@@ -385,6 +385,10 @@ svg.curva .hoje{stroke:#f59e0b;stroke-width:1.5}svg.curva .realp{fill:#16a34a;st
         <button class="btn" id="videoReal" title="Animação semana a semana pelo realizado: P6 real + registros de campo">🎬 Realizado</button>
         <button class="btn pri" id="videoComp" title="Tela dividida: linha de base ou tendência (o que estiver escolhido acima) à esquerda, realizado à direita, na mesma data">🎬 Previsto × Realizado</button>
       </div>
+      <label class="f">Atraso × linha de base (relatório + Excel)</label>
+      <div class="btns" style="margin-top:4px">
+        <button class="btn pri" id="relAtraso" title="Quantos elementos estão em atraso em relação à linha de base, na data escolhida no cronograma (até hoje): conclusão, início ou etapa em atraso, por tipo, com a lista, os dias de atraso e as imagens do 3D.">📋 Elementos em atraso</button>
+      </div>
       <label class="f">Programação (relatório + Excel)</label>
       <div class="linha-opc" style="margin-top:0"><span>Início (segunda)</span><input type="date" id="progIni" style="flex:1"></div>
       <div class="btns" style="margin-top:8px">
@@ -2494,7 +2498,10 @@ function mapearCrono() {
         for (const o of objetos.values()) if (o.tipo === 'estaca' && L.some(l => (o.nome || '').startsWith(`Estaca ${l} / ${+mi[1]}–${+mi[2]}`))) for (const e of ets) ok = add(o.id, { ...passo, e }) || ok;
       } else if (/\bI-00\b/.test(t.n) && /Expans.o Laje/i.test(t.n) && objetos.has('EST 2-I')) {   // "I-00 / J-00 / (K-2)": 1º eixo de estacas da expansão = eixo 2 do executivo do Seg. 04
         for (const id of ['EST 2-I', 'EST 2-J', 'EST 2-K']) for (const e of ets) ok = add(id, { ...passo, e }) || ok;
-      } else for (const m of t.n.matchAll(/\b([A-N])-\s?(\d{2})\b/g)) for (const e of ets) ok = add(`EST ${+m[2]}-${m[1]}`, { ...passo, e }) || ok;
+      } else for (const m of t.n.matchAll(/\b([A-N])-\s?(\d{2})\b/g)) {
+        const alvo = objetos.has(`EST ${+m[2]}-${m[1]}`) ? [`EST ${+m[2]}-${m[1]}`] : +m[2] === 1 ? [1, 0].flatMap(x => [`EST ${x}-${m[1]}1`, `EST ${x}-${m[1]}2`]).filter(i => objetos.has(i)) : [];   // "D-01", "E-01", "F-01", "G-01" = estacas duplas 0-D1/D2, 1-E1/E2, 1-F1/F2, 1-G1/G2
+        for (const id of alvo) for (const e of ets) ok = add(id, { ...passo, e }) || ok;
+      }
     }
     const mr = (t.w || '').match(/Eixo AH\s*(\d+)\s*a\s*(\d+)/i), es = etapaSuper(t.n);
     if (mr && es && !/\b[A-N]-\d{2}\b/.test(t.n)) {
@@ -2511,6 +2518,7 @@ function mapearCrono() {
   for (const o of objetos.values()) if (ESTR.has(o.tipo) && !porElem.has(o.id)) {
     const c = centro(o); let best = null, bd = Infinity;
     for (const [q, cq] of comP) { if (q.tipo !== o.tipo || ehRaiz(q) !== ehRaiz(o) || (o.tipo === 'pm' && q.grupo !== o.grupo) || daExpansao(q) !== daExpansao(o)) continue; const d = (cq.x - c.x) ** 2 + (cq.z - c.z) ** 2; if (d < bd) { bd = d; best = q; } }
+    if (/^EST 0-C[12]$/.test(o.id) && porElem.has('EST 1-C')) best = objetos.get('EST 1-C');   // dupla da linha C: datas da C-01 (mesma linha), não da estaca mais próxima
     if (best) porElem.set(o.id, porElem.get(best.id).map(s => ({ ...s, herd: best.id })));
   }
   // prédio sobre a laje: só aparece quando as peças e a capa sob ele estiverem prontas (o P6 pode começar a fundação antes)
@@ -4548,7 +4556,157 @@ $('#progIni').value = new Date(+progIniPadrao() + 12 * 36e5).toISOString().slice
 $('#progSemanal').onclick = () => gerarProgramacao(1);
 $('#progSix').onclick = () => gerarProgramacao(6);
 
-window.TECON3D = { lerPlanilhaProjetos, importarBatimetria, dragadoEm: d => dragadoEm(d ? new Date(d) : new Date()), fracDrag: (id, d) => fracDrag(objetos.get(id), d ? new Date(d) : new Date()), catProj: id => catElem(objetos.get(id)), docsProj: id => docsDe(objetos.get(id)), gravarVideo, gravarComparativo, gerarProgramacao, montarProgramacao, roteiro: (foco = focoVideo()) => (criarCameraVideo(foco)?.tomadas || []).map(c => ({ data: new Date(c.t).toISOString().slice(0, 10), alvo: c.alvo.toArray().map(Math.round), dist: Math.round(c.dist), giro: Math.round(c.az * 180 / Math.PI), incl: c.incl })), camera: () => ({ pos: camera.position.toArray().map(v => +v.toFixed(2)), alvo: controls.target.toArray().map(v => +v.toFixed(2)), dist: +camera.position.distanceTo(controls.target).toFixed(2) }), desenhar: () => { limitarVista(); controls.update(); renderer.render(scene, camera); }, selecionar: id => selecionar(id, true), ids: () => [...objetos.keys()], objeto: id => objetos.get(id), frac: id => fracCrono(id), estado: id => estadoCrono(id, cronoD, cronoModo), passos: id => porElem.get(id), faixa: () => [cronoMin, cronoMax],
+// ---------- relatório de atraso × linha de base (pedido de 22/12/2026) ----------
+// Cada elemento do 3D conta UMA vez, na data D: conclusão em atraso (a LB já o terminava), início em atraso (a LB já o começava e nada
+// foi feito) ou etapa em atraso (começou, mas falta etapa que a LB já terminava). Cura e contraventamento ficam fora da comparação:
+// os apontadores não registram essas etapas. Dias de atraso = D − data da LB do primeiro marco não cumprido.
+const ATRASO = { concl: ['Conclusão em atraso', 0xdc2626], inicio: ['Início em atraso', 0xf97316], etapa: ['Etapa em atraso', 0xeab308], ok: ['Concluído', 0x16a34a], dia: ['Em dia / adiantado', 0x2563eb], futuro: ['LB ainda não previa', 0xc9d1d9] };
+const EM_ATRASO = ['concl', 'inicio', 'etapa'];
+const GRUPOS_ATRASO = ['Estacas raiz', 'Estacas Ø1016', 'Estacas Ø1219', 'Blocos e viga do eixo −1', 'Capitéis', 'Vigas', 'Pré-lajes', 'Concreto moldado', 'Canteiro (montagem)', 'Canteiro (desmobilização)', 'Aterro e pavimento (frentes)', 'Prédios e torres', 'Outros'];
+function grupoAtraso(o, desm) {
+  if (o.tipo === 'estaca') return o.grupo === 'raiz' || /raiz/i.test(o.nome) ? GRUPOS_ATRASO[0] : o.grupo === 'e1016' || /1016/.test(o.nome) ? GRUPOS_ATRASO[1] : GRUPOS_ATRASO[2];
+  if (o.tipo === 'bloco' || o.grupo === 'encB') return GRUPOS_ATRASO[3];
+  if (['cap', 'capE'].includes(o.grupo) || o.tipo === 'capitel') return GRUPOS_ATRASO[4];
+  if (['viga', 'vtE', 'vuE'].includes(o.grupo) || o.tipo === 'viga') return GRUPOS_ATRASO[5];
+  if (['plB', 'plE'].includes(o.grupo)) return GRUPOS_ATRASO[6];
+  return { cml: GRUPOS_ATRASO[7], canteiro: GRUPOS_ATRASO[desm ? 9 : 8], aterro: GRUPOS_ATRASO[10], edif: GRUPOS_ATRASO[11], torre: GRUPOS_ATRASO[11] }[o.tipo] || GRUPOS_ATRASO[12];
+}
+function montarAtraso(D) {
+  const itens = [], cods = new Set();
+  for (const [id, todos] of porElem) {
+    const o = objetos.get(id); if (!o) continue;
+    todos.forEach(s => cods.add(s.c));
+    for (const desm of [false, true]) {
+      const ps = todos.filter(s => s.e !== 'prova' && (s.e === 'desm') === desm); if (!ps.length) continue;
+      const estaca = o.tipo === 'estaca', idc = desm ? id + '#desm' : id, ap = desm ? null : apont.get(id), passos = new Map();
+      const fora = s => ['cura', 'contr'].includes(s.e) && ps.some(x => !['cura', 'contr'].includes(x.e));
+      for (const s of ps) {   // marcos: por etapa nas estacas; por atividade do P6 no resto
+        const i = +(s.bs || 0), f = +(s.be || 0); if (!f || fora(s)) continue;
+        const k = estaca ? s.e : s.c, q = passos.get(k);
+        if (!q) passos.set(k, { k, nome: estaca ? (/raiz/i.test(o.nome) || o.grupo === 'raiz') && s.e === 'conc' ? 'Perfuração, armadura e concretagem' : ETAPAS[s.e]?.[0] || s.e : s.n, cods: [s.c], i: i || f, f, tf: +(s.pe || 0), real: !!(s.ae && s.ae <= D) || s.p >= 100 });
+        else { q.i = Math.min(q.i, i || f); q.f = Math.max(q.f, f); q.tf = Math.max(q.tf, +(s.pe || 0)); q.real = q.real && (!!(s.ae && s.ae <= D) || s.p >= 100); if (!q.cods.includes(s.c)) q.cods.push(s.c); }
+      }
+      if (!passos.size) continue;
+      const M = [...passos.values()].sort((a, b) => a.f - b.f || a.i - b.i), lbIni = Math.min(...M.map(q => q.i)), lbFim = Math.max(...M.map(q => q.f)), tdFim = Math.max(...M.map(q => q.tf));
+      // realizado: registro do campo (apontadores / manual) manda; sem ele, P6 — menos nas peças que os apontadores controlam uma a uma
+      let fc = campo(idc, D);
+      if (o.tipo === 'aterro' && !fc) { const c = new Set(); (o.meshes || []).forEach(m => m.userData.cel && c.add('AT ' + m.userData.cel)); const st = [...c].map(x => campo(x, D)); if (c.size && st.every(x => x === 'ok')) fc = 'ok'; else if (st.some(Boolean)) fc = 'and'; }
+      const soCampo = PECA_APONT.has(o.tipo) && apontBase, etapas = ap && ap.etapas3d;
+      const feito = q => fc === 'ok' || (etapas ? etapas.some(e => e.k === q.k && e.fim && e.fim <= D) : !soCampo && q.real);
+      const ok = M.every(feito), comecou = ok || !!fc || (!soCampo && ps.some(s => s.as && s.as <= D)) || (!!etapas && etapas.some(e => e.ini && e.ini <= D));
+      const falta = M.filter(q => !feito(q)), vencida = falta.filter(q => q.f <= D);
+      const sit = ok ? 'ok' : lbFim <= D ? 'concl' : lbIni <= D && !comecou ? 'inicio' : vencida.length ? 'etapa' : lbIni <= D || comecou ? 'dia' : 'futuro';
+      const marco = sit === 'inicio' ? { nome: 'Início: ' + M.reduce((a, b) => b.i < a.i ? b : a).nome, d: lbIni, cods: M.reduce((a, b) => b.i < a.i ? b : a).cods } : vencida.length ? { nome: vencida[0].nome, d: vencida[0].f, cods: vencida[0].cods } : null;
+      const dias = EM_ATRASO.includes(sit) ? Math.max(1, Math.floor((D - new Date(marco.d).setHours(0, 0, 0, 0)) / DIA)) : 0;
+      let real = 'Não iniciado';
+      if (ok) real = 'Concluído'; else if (etapas) { const u = ap.etapas.filter(e => e.ini && e.ini <= D).sort((a, b) => (a.fim || 9e15) - (b.fim || 9e15) || ORD_ET_AP.indexOf(a.k) - ORD_ET_AP.indexOf(b.k)).pop(); if (u) real = u.fim && u.fim <= D ? `Até ${u.nome} (${fmtD(u.fim)})` : `Em execução: ${u.nome} (desde ${fmtD(u.ini)})`; }
+      else if (comecou) real = fc === 'par' ? 'Paralisado' : fc ? 'Em andamento' : 'Sem registro da peça; atividade do grupo iniciada no P6';
+      itens.push({ id, idc, nome: (o.nome || id) + (desm ? ' (desmobilização)' : ''), grupo: grupoAtraso(o, desm), sit, dias, marco, lbIni, lbFim, tdFim, real, fonte: fc || etapas || soCampo ? 'Campo' : 'P6', previaFim: lbFim <= D, herd: ps.some(s => s.herd) });
+    }
+  }
+  const grupos = GRUPOS_ATRASO.map(g => { const L = itens.filter(x => x.grupo === g), n = s => L.filter(x => x.sit === s).length, at = L.filter(x => EM_ATRASO.includes(x.sit));
+    return { g, tot: L.length, lb: L.filter(x => x.previaFim).length, ok: n('ok'), concl: n('concl'), inicio: n('inicio'), etapa: n('etapa'), at: at.length, med: at.length ? at.reduce((s, x) => s + x.dias, 0) / at.length : 0, max: Math.max(0, ...at.map(x => x.dias)) }; }).filter(r => r.tot);
+  const atr = itens.filter(x => EM_ATRASO.includes(x.sit)).sort((a, b) => GRUPOS_ATRASO.indexOf(a.grupo) - GRUPOS_ATRASO.indexOf(b.grupo) || b.dias - a.dias || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+  // atividades da LB já vencidas cuja peça não existe no 3D (ex.: estacas raiz da expansão): só informadas, não entram na contagem
+  const sem3d = CRONO.tasks.filter(t => !cods.has(t.c) && t.be && dataP6(t.be) <= D && !(t.ae && dataP6(t.ae) <= D) && !(t.p >= 100)).map(t => ({ c: t.c, n: t.n, f: +dataP6(t.be), tf: +(dataP6(t.ee || t.te) || 0), dias: Math.max(1, Math.floor((D - new Date(dataP6(t.be)).setHours(0, 0, 0, 0)) / DIA)) })).sort((a, b) => b.dias - a.dias);
+  return { D, itens, grupos, atr, sem3d, ultCampo: ultimoCampo(), dd: dataP6(CRONO.dataDados) };
+}
+async function imagemAtraso(R) {   // 3D pintado pela situação × LB
+  if (modoCor !== 'crono') document.querySelector('#modoCor button[data-m="crono"]').click();
+  if (cronoPlay) $('#cronoPlay').onclick();
+  const salvo = { modo: cronoModo, d: cronoD, so: $('#cronoSoExec').checked, pos: camera.position.clone(), alvo: controls.target.clone() }, corOrig = new Map(), W = 1600, H = 900, imgs = [];
+  try {
+    cronoModo = 'real'; $('#cronoSoExec').checked = true; cronoD = new Date(R.D); aplicarCores();
+    const sit = new Map(); R.itens.forEach(x => { if (x.idc === x.id) sit.set(x.id, x.sit); });
+    for (const o of objetos.values()) {
+      if (['aterro', 'celula', 'quadra', 'ponto', 'dragagem'].includes(o.tipo) || !sit.has(o.id)) continue;
+      const s = sit.get(o.id), c = s === 'futuro' && o.tipo !== 'estaca' ? null : ATRASO[s][1];   // o que a LB ainda não previa: só as estacas, em cinza
+      if (o.tipo === 'canteiro') {
+        [o.g3d, ...(o.partes || []).map(q => q.g)].filter(Boolean).forEach(g => { g.visible = c != null; if (c == null) return; g.scale.y = 1; g.traverse(m => { if (m.isMesh) [].concat(m.material).forEach(mt => { if (!mt || !mt.color) return; if (!corOrig.has(mt)) corOrig.set(mt, mt.color.getHex()); mt.color.setHex(c); }); }); });
+        continue;
+      }
+      for (const m of o.meshes || []) { m.visible = c != null; if (c != null && m.material.userData.base !== undefined) { m.material.color.setHex(c); m.material.emissive.setHex(0); } }
+    }
+    tamFixo = [W, H]; redimensionar();
+    const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = cv.getContext('2d');
+    const ids = f => R.itens.filter(f).map(x => objetos.get(x.id)).filter(o => o && o.tipo !== 'aterro').map(centroObj).filter(Boolean);
+    const leg = Object.keys(ATRASO).map(k => [ATRASO[k][1], ATRASO[k][0], R.itens.filter(x => x.sit === k).length]).filter(x => x[2]);
+    const foto = (nome, q, k, min) => {
+      if (!q) return; anim = null; const d = Math.max(min, q.r * k), az = -40 * Math.PI / 180, inc = .7;
+      camera.position.set(q.c.x + d * Math.cos(inc) * Math.sin(az), Math.max(30, q.c.y + d * Math.sin(inc)), q.c.z + d * Math.cos(inc) * Math.cos(az)); controls.target.copy(q.c); limitarVista(); controls.update(); renderer.render(scene, camera);
+      g.drawImage(renderer.domElement, 0, 0, W, H); const bh = leg.length * 28 + 16;
+      g.fillStyle = 'rgba(255,255,255,.93)'; g.beginPath(); g.roundRect(18, H - bh - 18, 330, bh, 10); g.fill(); g.font = '17px Segoe UI, Arial'; g.textBaseline = 'middle';
+      leg.forEach(([c, t], i) => { const y = H - bh - 10 + i * 28 + 14; g.fillStyle = hex(c); g.fillRect(32, y - 8, 22, 16); g.fillStyle = '#1e293b'; g.fillText(t, 64, y); });
+      imgs.push({ nome, url: cv.toDataURL('image/jpeg', .9) });
+    };
+    const est = o => /^Estacas|^Blocos/.test(o.grupo);
+    foto('Estacas e blocos em atraso', enquadrar(ids(x => EM_ATRASO.includes(x.sit) && est(x)), .95), 1.7, 60);
+    foto('Canteiro em atraso', enquadrar(ids(x => EM_ATRASO.includes(x.sit) && x.grupo === GRUPOS_ATRASO[8]), .95), 2.6, 90);
+  } finally {
+    tamFixo = null; redimensionar(); cronoModo = salvo.modo; cronoD = salvo.d; $('#cronoSoExec').checked = salvo.so; corOrig.forEach((c, mt) => mt.color.setHex(c));
+    camera.position.copy(salvo.pos); controls.target.copy(salvo.alvo); controls.update(); aplicarCores();
+  }
+  return imgs;
+}
+const criterioAtraso = R => [
+  `Cada elemento do 3D conta uma única vez, comparando a LB (${CRONO.lb.arquivo}) com o realizado em ${fmtD(R.D)} (o que a LB previa terminar até o dia anterior).`,
+  'Conclusão em atraso: a LB já terminava o elemento e ele não está concluído. Início em atraso: a LB já o começava e nada foi registrado. Etapa em atraso: começou, mas falta uma etapa que a LB já terminava.',
+  'Dias de atraso = dias corridos desde a data da LB do primeiro marco não cumprido. Cura e contraventamento não entram, porque os apontadores não registram essas etapas.',
+  `Realizado de estacas, blocos, pré-moldados e concreto moldado: controle dos apontadores, peça por peça (último registro de campo: ${R.ultCampo ? fmtD(new Date(R.ultCampo)) : '—'}). Demais elementos: registro de campo ou, sem ele, datas reais do P6 (data dos dados: ${fmtD(R.dd)}); o que foi feito depois disso e não foi registrado aparece como atraso.`,
+  'Quando o P6 cita a mesma peça em mais de uma atividade da mesma etapa (ex.: estacas 2-C, 3-C e 2-E), vale a data mais tarde.',
+  'Elemento sem atividade própria no P6 usa as datas da peça vizinha do mesmo tipo (marcado com *). Dragagem não entra: não há atividade dela no P6.'];
+function htmlAtraso(R, imgs, xu, arq) {
+  const n = s => R.itens.filter(x => x.sit === s).length, T0 = k => R.grupos.reduce((s, r) => s + r[k], 0), z = v => v ? fmt(v) : '–', cor = s => hex(ATRASO[s][1]), max = R.atr.reduce((a, b) => b.dias > (a?.dias || 0) ? b : a, null);
+  const lin = (r, tot) => `<tr${tot ? ' class="tot"' : ''}><td>${r.g}</td><td>${fmt(r.tot)}</td><td>${z(r.lb)}</td><td>${z(r.ok)}</td><td>${z(r.concl)}</td><td>${z(r.inicio)}</td><td>${z(r.etapa)}</td><td><b>${z(r.at)}</b></td><td>${r.at ? fmt(r.med) : '–'}</td><td>${z(r.max)}</td></tr>`;
+  const med = R.atr.length ? R.atr.reduce((s, x) => s + x.dias, 0) / R.atr.length : 0;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Atraso × linha de base ${fmtD(R.D)}</title><style>
+  @page{size:A4 landscape;margin:10mm} body{font:13px Segoe UI,Arial,sans-serif;color:#1e293b;margin:0;background:#f1f5f9} header{background:#1e3a5f;color:#fff;padding:14px 22px;display:flex;justify-content:space-between;align-items:center;gap:20px} h1{font-size:20px;margin:0} header p{margin:3px 0 0;opacity:.85}
+  .barra{padding:10px 22px 0;display:flex;gap:8px} .barra a,.barra button{background:#1e3a5f;color:#fff;border:0;border-radius:6px;padding:8px 14px;font:600 13px Segoe UI,Arial;cursor:pointer;text-decoration:none} main{padding:12px 22px 22px}
+  .kp{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px} .k{background:#fff;border-radius:8px;padding:10px 14px;border-top:4px solid #1e3a5f} .k b{font-size:28px;display:block;line-height:1.2} .k span{color:#475569}
+  h2{font-size:16px;color:#1e3a5f;margin:20px 0 6px} table{width:100%;border-collapse:collapse;background:#fff;font-size:12px} th{background:#1e3a5f;color:#fff;text-align:left;padding:6px} td{padding:5px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+  .res th:not(:first-child),.res td:not(:first-child),.num{text-align:right} .tot td{font-weight:700;background:#f1f5f9} .sit{white-space:nowrap} .sit i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+  .fotos{display:grid;grid-template-columns:1fr 1fr;gap:10px} figure{margin:0;background:#fff;border-radius:8px;overflow:hidden;break-inside:avoid} figure img{width:100%;display:block} figcaption{padding:6px 10px;color:#475569} ul{margin:0;padding-left:18px;color:#475569} li{margin:0 0 4px}
+  @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact} body{background:#fff} .barra{display:none} main{padding:10px 0} .k{border:1px solid #e2e8f0;border-top:4px solid #1e3a5f} table{font-size:10px} thead{display:table-header-group} tr{break-inside:avoid} h2{break-after:avoid}}
+  </style></head><body><header><div><h1>TECON Salvador · Elementos em atraso × linha de base</h1><p>LB: ${esc(CRONO.lb.arquivo)} · campo até ${R.ultCampo ? fmtD(new Date(R.ultCampo)) : '—'} · P6 com dados de ${fmtD(R.dd)}</p></div><h1>${fmtD(R.D)}</h1></header>
+  <div class="barra"><button onclick="print()">Imprimir / salvar PDF</button>${xu ? `<a href="${xu}" download="${arq}.xlsx">Baixar Excel</a>` : ''}</div><main>
+  <div class="kp"><div class="k"><b>${fmt(R.atr.length)}</b><span>elementos em atraso, de ${fmt(R.itens.length)}</span></div>${EM_ATRASO.map(s => `<div class="k" style="border-color:${cor(s)}"><b>${fmt(n(s))}</b><span>${ATRASO[s][0].toLowerCase()}</span></div>`).join('')}<div class="k"><b>${fmt(med)} dias</b><span>atraso médio${max ? `; maior: ${fmt(max.dias)} dias (${esc(max.nome)})` : ''}</span></div></div>
+  <h2>Resumo por tipo de elemento</h2><table class="res"><thead><tr><th>Tipo</th><th>Total</th><th>LB previa concluídos</th><th>Concluídos</th><th>Conclusão em atraso</th><th>Início em atraso</th><th>Etapa em atraso</th><th>Total em atraso</th><th>Atraso médio (dias)</th><th>Maior atraso (dias)</th></tr></thead><tbody>${R.grupos.map(r => lin(r)).join('')}${lin({ g: 'Total', tot: T0('tot'), lb: T0('lb'), ok: T0('ok'), concl: T0('concl'), inicio: T0('inicio'), etapa: T0('etapa'), at: T0('at'), med, max: max?.dias || 0 }, true)}</tbody></table>
+  ${imgs.length ? `<h2>Onde estão os atrasos</h2><div class="fotos">${imgs.map(m => `<figure><img src="${m.url}" alt="${esc(m.nome)}"><figcaption>${esc(m.nome)}</figcaption></figure>`).join('')}</div>` : ''}
+  <h2>Elementos em atraso (${fmt(R.atr.length)})</h2><table><thead><tr><th>Elemento</th><th>Tipo</th><th>Situação</th><th>Marco da LB não cumprido</th><th>Data na LB</th><th class="num">Dias</th><th>Realizado</th><th>Fim LB</th><th>Fim tendência</th></tr></thead><tbody>${R.atr.map(x => `<tr><td>${esc(x.nome)}${x.herd ? ' *' : ''}</td><td>${x.grupo}</td><td class="sit"><i style="background:${cor(x.sit)}"></i>${ATRASO[x.sit][0]}</td><td>${esc(x.marco.nome)}</td><td>${fmtD(new Date(x.marco.d))}</td><td class="num"><b>${fmt(x.dias)}</b></td><td>${esc(x.real)}</td><td>${fmtD(new Date(x.lbFim))}</td><td>${x.tdFim ? fmtD(new Date(x.tdFim)) : '—'}</td></tr>`).join('') || '<tr><td colspan="9">Nenhum elemento em atraso nesta data.</td></tr>'}</tbody></table>
+  ${R.sem3d.length ? `<h2>Atividades vencidas na LB sem elemento no 3D (${fmt(R.sem3d.length)}, fora da contagem)</h2><table><thead><tr><th>Código</th><th>Atividade</th><th>Fim LB</th><th class="num">Dias</th><th>Fim tendência</th></tr></thead><tbody>${R.sem3d.map(t => `<tr><td>${esc(t.c)}</td><td>${esc(t.n)}</td><td>${fmtD(new Date(t.f))}</td><td class="num">${fmt(t.dias)}</td><td>${t.tf ? fmtD(new Date(t.tf)) : '—'}</td></tr>`).join('')}</tbody></table>` : ''}
+  <h2>Critérios</h2><ul>${criterioAtraso(R).map(t => `<li>${esc(t)}</li>`).join('')}</ul></main></body></html>`;
+}
+async function excelAtraso(R) {
+  const X = await import(XLSX_URL), d = t => { if (!t) return ''; const q = new Date(t); return new Date(q.getFullYear(), q.getMonth(), q.getDate(), 12); }, wb = X.utils.book_new();
+  const aba = (nome, lin, cols, filtro = true) => { const ws = X.utils.aoa_to_sheet(lin, { dateNF: 'dd/mm/yyyy', cellDates: true }); ws['!cols'] = cols.map(wch => ({ wch })); if (filtro) ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lin.length - 1, c: lin[0].length - 1 } }) }; X.utils.book_append_sheet(wb, ws, nome); };
+  aba('Resumo', [['Tipo', 'Total', 'LB previa concluídos', 'Concluídos', 'Conclusão em atraso', 'Início em atraso', 'Etapa em atraso', 'Total em atraso', 'Atraso médio (dias)', 'Maior atraso (dias)'], ...R.grupos.map(r => [r.g, r.tot, r.lb, r.ok, r.concl, r.inicio, r.etapa, r.at, Math.round(r.med), r.max])], [32, 9, 20, 12, 20, 17, 17, 16, 19, 19], false);
+  const cab = ['Elemento (id)', 'Nome', 'Tipo', 'Situação', 'Marco da LB não cumprido', 'Data na LB', 'Dias de atraso', 'Código P6', 'Realizado', 'Fonte do realizado', 'Início LB', 'Fim LB', 'Fim tendência', 'Datas herdadas'];
+  const l = x => [x.idc, x.nome, x.grupo, ATRASO[x.sit][0], x.marco?.nome || '', d(x.marco?.d), x.dias || '', x.marco?.cods.join(', ') || '', x.real, x.fonte, d(x.lbIni), d(x.lbFim), d(x.tdFim), x.herd ? 'sim' : ''], w = [16, 40, 26, 22, 46, 12, 14, 18, 44, 18, 12, 12, 14, 14];
+  aba('Em atraso', [cab, ...R.atr.map(l)], w); aba('Todos os elementos', [cab, ...R.itens.map(l)], w);
+  if (R.sem3d.length) aba('Sem elemento no 3D', [['Código P6', 'Atividade', 'Fim LB', 'Dias de atraso', 'Fim tendência'], ...R.sem3d.map(t => [t.c, t.n, d(t.f), t.dias, d(t.tf)])], [12, 80, 12, 14, 14]);
+  aba('Critérios', [['Data de referência', fmtD(R.D)], ...criterioAtraso(R).map((t, i) => [`Critério ${i + 1}`, t])], [20, 150], false);
+  return new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+async function gerarAtraso() {
+  if (gerandoProg || gravando) return;
+  if (!porElem.size) configurarCrono();
+  if (!CRONO.lb) return toast('Sem linha de base: importe o .xer da LB no painel Cronograma');
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0); let D = new Date(cronoD); D.setHours(0, 0, 0, 0); const cortou = D > hoje; if (cortou) D = hoje;   // no futuro ainda não há realizado
+  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:16px Segoe UI,Arial;padding:24px">Gerando o relatório de atraso…</p>');
+  gerandoProg = true; toast(cortou ? 'Data futura: relatório gerado para hoje' : 'Gerando o relatório de atraso…');
+  try {
+    for (let i = 0; i < 40 && !apontBase && apontInfo.estado === 'lendo'; i++) await new Promise(r => setTimeout(r, 200));   // espera a leitura do campo
+    const R = montarAtraso(D), arq = `TECON-Salvador-atraso-x-LB-${D.getFullYear()}-${String(D.getMonth() + 1).padStart(2, '0')}-${String(D.getDate()).padStart(2, '0')}`, imgs = await imagemAtraso(R);
+    let x = null; try { x = await excelAtraso(R); } catch (e) { console.error(e); toast('Excel indisponível (sem internet?): o relatório sai sem ele'); }
+    if (w && !w.closed) { w.document.open(); w.document.write(htmlAtraso(R, imgs, x ? URL.createObjectURL(x) : null, arq)); w.document.close(); }
+    else { baixarArquivo(new Blob([htmlAtraso(R, imgs, null, arq)], { type: 'text/html' }), arq + '.html'); if (x) baixarArquivo(x, arq + '.xlsx'); }
+    toast(`${fmt(R.atr.length)} elementos em atraso × LB`); return R;
+  } catch (e) { console.error(e); toast('Falha ao gerar o relatório: ' + e.message); if (w) w.close(); }
+  finally { gerandoProg = false; }
+}
+$('#relAtraso').onclick = gerarAtraso;
+
+window.TECON3D = { montarAtraso: d => { const D = d ? new Date(d + 'T00:00') : new Date(); D.setHours(0, 0, 0, 0); if (!porElem.size) configurarCrono(); return montarAtraso(D); }, imagemAtraso, htmlAtraso, excelAtraso, lerPlanilhaProjetos, importarBatimetria, dragadoEm: d => dragadoEm(d ? new Date(d) : new Date()), fracDrag: (id, d) => fracDrag(objetos.get(id), d ? new Date(d) : new Date()), catProj: id => catElem(objetos.get(id)), docsProj: id => docsDe(objetos.get(id)), gravarVideo, gravarComparativo, gerarProgramacao, montarProgramacao, roteiro: (foco = focoVideo()) => (criarCameraVideo(foco)?.tomadas || []).map(c => ({ data: new Date(c.t).toISOString().slice(0, 10), alvo: c.alvo.toArray().map(Math.round), dist: Math.round(c.dist), giro: Math.round(c.az * 180 / Math.PI), incl: c.incl })), camera: () => ({ pos: camera.position.toArray().map(v => +v.toFixed(2)), alvo: controls.target.toArray().map(v => +v.toFixed(2)), dist: +camera.position.distanceTo(controls.target).toFixed(2) }), desenhar: () => { limitarVista(); controls.update(); renderer.render(scene, camera); }, selecionar: id => selecionar(id, true), ids: () => [...objetos.keys()], objeto: id => objetos.get(id), frac: id => fracCrono(id), estado: id => estadoCrono(id, cronoD, cronoModo), passos: id => porElem.get(id), faixa: () => [cronoMin, cronoMax],
   rotuloRealizado: t => { rotuloRealizado = () => t; },
   projecao: ms => { projecao = ms || 0; },
   comparativo: () => gravarComparativo(false),   // grava o previsto × realizado e devolve o MP4 (Blob), sem baixar   // teste da projeção do comparativo (realizado + tendência depois da data)
