@@ -3315,7 +3315,7 @@ function desenharLista() {
   $('#listaQuadras').innerHTML = Q.map(q => {
     const c = modoCor === 'status' ? COR_STATUS[statusDe(q.id)] : modoCor === 'quadra' ? q.cor : (q.reefer ? 0xcbd5e1 : 0xb5452f);
     const av = controle[q.id]?.avanco;
-    return `<button data-id="${q.id}" class="${selecionado === q.id ? 'sel' : ''}"><span class="dot" style="background:#${c.toString(16).padStart(6, '0')}"></span><span class="n">${q.id}</span><span class="d">${q.reefer ? 'Reefer' : 'Dry'}${av != null && av !== '' ? ' · ' + av + '%' : ''}</span><span class="t">${fmt(q.teus)}</span></button>`;
+    return `<button data-id="${q.id}" class="${selecionado === q.id ? 'sel' : ''}"><span class="dot" style="background:#${c.toString(16).padStart(6, '0')}"></span><span class="n">${q.id}</span><span class="d">${q.reefer ? 'Reefer' : 'Dry'}${av != null && av !== '' ? ' · ' + esc(av) + '%' : ''}</span><span class="t">${fmt(q.teus)}</span></button>`;
   }).join('');
 }
 $('#listaQuadras')?.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b) selecionar(b.dataset.id, true); });
@@ -3574,7 +3574,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') fechar
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) fecharModal(); });
 const ocupado = (txt) => modal(txt, '<p class="nota">Conectando à nuvem…</p>', [{ texto: 'Fechar', acao: fecharModal }]);
 const linhaBase = (b, marcado) => `<label><input type="radio" name="base" value="${esc(b.id)}" ${marcado ? 'checked' : ''}><span><span class="bn">${esc(b.nome)}</span><br>
-  <span class="bd">Última gravação ${fmtDH(b.salvoEmISO)}${b.autor ? ` por ${esc(b.autor)}` : ''} · ${b.elementos ?? 0} elementos${b.revisao ? ` · revisão ${b.revisao}` : ''}</span></span></label>`;
+  <span class="bd">Última gravação ${fmtDH(b.salvoEmISO)}${b.autor ? ` por ${esc(b.autor)}` : ''} · ${esc(b.elementos ?? 0)} elementos${b.revisao ? ` · revisão ${esc(b.revisao)}` : ''}</span></span></label>`;
 const nRegistros = () => Object.values(controle).filter(c => c && c.status && c.status !== 'nao').length;
 
 // ---- SALVAR ----
@@ -3606,7 +3606,7 @@ function confirmarSalvar(bases) {
   if (!nome) return toast('Escolha uma base');
   modal('Confirmar salvamento',
     `<div class="confirma">Tem certeza que deseja salvar as atualizações na base de dados <b>«${esc(nome)}»</b>?</div>
-     <p class="nota" style="margin-top:10px">${base ? `A base tem hoje ${base.elementos ?? 0} elementos (última gravação ${fmtDH(base.salvoEmISO)}${base.autor ? ` por ${esc(base.autor)}` : ''}). Os registros deste navegador serão juntados aos dela; em cada elemento fica o registro mais recente.` : 'Uma nova base será criada com os registros deste navegador.'}<br>Salvando como <b>${esc(autor)}</b>.</p>`,
+     <p class="nota" style="margin-top:10px">${base ? `A base tem hoje ${esc(base.elementos ?? 0)} elementos (última gravação ${fmtDH(base.salvoEmISO)}${base.autor ? ` por ${esc(base.autor)}` : ''}). Os registros deste navegador serão juntados aos dela; em cada elemento fica o registro mais recente.` : 'Uma nova base será criada com os registros deste navegador.'}<br>Salvando como <b>${esc(autor)}</b>.</p>`,
     [{ texto: 'Voltar', acao: abrirSalvar }, { texto: 'Sim, salvar', pri: true, id: 'mConfirma', acao: () => salvarNuvem(base, nome, autor) }]);
 }
 async function salvarNuvem(base, nome, autor) {
@@ -3642,7 +3642,7 @@ async function abrirCarregar() {
       const base = bases.find(b => b.id === document.querySelector('.bases input[name=base]:checked')?.value); if (!base) return toast('Escolha uma base');
       modal('Confirmar carregamento',
         `<div class="confirma">Carregar a base de dados <b>«${esc(base.nome)}»</b>?</div>
-         <p class="nota" style="margin-top:10px">Os registros deste navegador (${nRegistros()} elementos com status) serão substituídos pelos da base (${base.elementos ?? 0} elementos, gravação de ${fmtDH(base.salvoEmISO)}${base.autor ? ` por ${esc(base.autor)}` : ''}). Se houver algo não salvo aqui, salve antes ou exporte o JSON.</p>`,
+         <p class="nota" style="margin-top:10px">Os registros deste navegador (${nRegistros()} elementos com status) serão substituídos pelos da base (${esc(base.elementos ?? 0)} elementos, gravação de ${fmtDH(base.salvoEmISO)}${base.autor ? ` por ${esc(base.autor)}` : ''}). Se houver algo não salvo aqui, salve antes ou exporte o JSON.</p>`,
         [{ texto: 'Voltar', acao: abrirCarregar }, { texto: 'Sim, carregar', pri: true, id: 'mConfirma', acao: () => carregarNuvem(base) }]);
     } }]);
 }
